@@ -27,6 +27,9 @@ const snap = (p) => ({
   contact: p.contact && { ...p.contact },
   target: p.target && { ...p.target },
   spot: p.spot && { ...p.spot },
+  goal: p.goal && { ...p.goal },
+  going: p.going && { ...p.going },
+  hitting: p.hitting,
   dive: p.dive && { ...p.dive },
 });
 

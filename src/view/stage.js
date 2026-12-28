@@ -11,6 +11,7 @@ import { CameraRig } from './camera-rig.js';
 import { CourtView } from './court-view.js';
 import { loadCrowd } from './crowd.js';
 import { Particles, Ribbon, Ripples, TimingRing } from './fx.js';
+import { release } from './release.js';
 import { glowTexture } from './textures.js';
 import { Venue, VENUES } from './venues.js';
 
@@ -276,7 +277,7 @@ export class Stage {
       this.key.shadow.mapSize.set(q.shadow, q.shadow);
     }
     this.scale = 1;
-    this.mirrorTarget?.dispose();
+    const mirror = this.mirrorTarget;
     this.mirrorTarget = q.mirror
       ? new THREE.WebGLRenderTarget(4, 4, {
           type: THREE.HalfFloatType,
@@ -285,6 +286,7 @@ export class Stage {
       : null;
     this.mirror.uMirrorMap.value = this.mirrorTarget?.texture ?? null;
     this.mirror.uMirror.value = q.mirror ? 1 : 0;
+    for (const pass of this.composer?.passes || []) pass.dispose?.();
     this.composer?.dispose();
     this.composer = null;
     if (this.court) {
@@ -294,6 +296,7 @@ export class Stage {
       });
       this.setVenue(this.venueId, true);
     }
+    mirror?.dispose();
     this.resize();
   }
   buildComposer() {
@@ -324,6 +327,7 @@ export class Stage {
     if (this.venue) {
       this.scene.remove(this.venue.group, this.court.group);
       this.venue.dispose();
+      release(this.court.group, [this.mirrorTarget?.texture]);
     }
     this.venue = new Venue(id, { crowd: this.q?.crowd ?? 1 });
     this.court = new CourtView(theme);

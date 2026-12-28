@@ -292,6 +292,8 @@ function skinMaterial(shared) {
   };
   return m;
 }
+/** Metres of depth that a full `extra.w` lifts a piece of clothing. */
+const LAYER = 0.04;
 function clothMaterial(kit, shared, trim) {
   const m = new THREE.MeshStandardMaterial({
     map: kitSheet(kit),
@@ -314,6 +316,14 @@ function clothMaterial(kit, shared, trim) {
       .replace(
         '#include <skinning_vertex>',
         '#include <skinning_vertex>\ntransformed += uSway * extra.y; vTrim = extra.x;',
+      )
+      // Outer layers win by a few centimetres, so a twisting hip never cuts through
+      // the shirt that hangs over it.
+      .replace(
+        '#include <project_vertex>',
+        `#include <project_vertex>
+        vec4 layered = projectionMatrix * vec4(mvPosition.xy, mvPosition.z + extra.w * ${LAYER}, 1.0);
+        gl_Position.z = layered.z / layered.w * gl_Position.w;`,
       );
     s.fragmentShader = s.fragmentShader
       .replace(
@@ -782,6 +792,18 @@ export class Athlete {
         extra[i * 4] = p === 'sock' && kit.sockTrim ? extra[i * 4] : 255;
       const ao = lerp(0.35, 1, extra[i * 4 + 2] / 255);
       cc.set([c.r * ao, c.g * ao, c.b * ao], i * 3);
+      const hem = smooth(
+        (me.joints.pelvis.y + 0.17 - me.cloth[i * 3 + 1]) / 0.1,
+      );
+      const over =
+        p === 'shirt'
+          ? lerp(0.01, 0.036, hem)
+          : p === 'shorts' || p === 'skirt'
+            ? 0.016
+            : p === 'sock' || p === 'shoe'
+              ? 0.006
+              : 0;
+      extra[i * 4 + 3] = (over / LAYER) * 255;
     }
     const cg = new THREE.BufferGeometry();
     cg.setAttribute('position', new THREE.BufferAttribute(me.cloth, 3));

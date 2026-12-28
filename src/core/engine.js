@@ -10,6 +10,7 @@ import {
   solveShot,
 } from './flight.js';
 import { chooseShot, noteShot, recoverySpot, tinRisk } from './ai.js';
+import { glide, heading, plant } from './glide.js';
 
 /** Seconds from committing to a swing to the strings meeting the ball. */
 export const SWING_LEAD = 0.085;
@@ -965,18 +966,18 @@ export class SquashGame {
       x /= n;
       z /= n;
     }
-    const dx = x * speed - p.vx;
-    const dz = z * speed - p.vz;
-    const d = Math.hypot(dx, dz);
-    const grip = (n < 0.05 ? 30 : 17) * lerp(0.75, 1, p.stamina);
-    const change = Math.min(1, (grip * dt) / Math.max(1e-4, d));
-    p.vx += dx * change;
-    p.vz += dz * change;
-    if (p.strike || p.swing > FOLLOW - 0.13) {
-      const plant = Math.exp(-dt * 10);
-      p.vx *= plant;
-      p.vz *= plant;
-    }
+    glide(p, x * speed, z * speed, dt, {
+      stopping: n < 0.05,
+      stamina: p.stamina,
+    });
+    // Seconds for which the stroke still holds the body back.
+    p.hitting = p.strike
+      ? p.strike.left + 0.13
+      : Math.max(0, p.swing - FOLLOW + 0.13);
+    if (p.hitting) plant(p, dt);
+    // Left out for the feet to read: which way, and in moveToward, where to.
+    p.going = { x: x * speed, z: z * speed };
+    p.goal = null;
     const ox = p.x;
     const oz = p.z;
     p.x = clamp(p.x + p.vx * dt, -2.88, 2.88);
@@ -984,18 +985,8 @@ export class SquashGame {
     this.tally[p.id].distance += Math.hypot(p.x - ox, p.z - oz);
   }
   moveToward(p, target, speed, dt) {
-    const dx = target.x - p.x;
-    const dz = target.z - p.z;
-    const d = Math.hypot(dx, dz);
-    // Brake early enough to arrive in balance instead of slamming to a halt.
-    const f = Math.min(1, Math.sqrt(2 * 15 * Math.max(0, d - 0.03)) / speed);
-    this.movePlayer(
-      p,
-      d > 0.03 ? (dx / d) * f : 0,
-      d > 0.03 ? (dz / d) * f : 0,
-      speed,
-      dt,
-    );
+    this.movePlayer(p, ...heading(p, target, speed), speed, dt);
+    p.goal = { x: target.x, z: target.z, speed };
   }
   steer(p, input, dt) {
     if (p.dive) {
@@ -1322,9 +1313,8 @@ export class SquashGame {
           ? 'move'
           : 'ready';
     }
-    const turn = near || p.swing > 0.1 || p.strike ? -p.side * 1.28 : 0;
-    // Watch the ball while waiting on the T.
-    const watch = turn || clamp(Math.atan2(p.x - b.x, p.z - b.z), -1.1, 1.1);
+    // Eyes on the ball. How the body turns to hit it is up to the animation.
+    const watch = clamp(Math.atan2(p.x - b.x, p.z - b.z), -1.1, 1.1);
     p.facing += wrapAngle(watch - p.facing) * Math.min(1, dt * 11);
   }
   fly(dt) {

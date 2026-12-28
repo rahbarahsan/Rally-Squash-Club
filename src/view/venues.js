@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { seeded } from '../core/court.js';
 import { Crowd, endStand, stand } from './crowd.js';
 import { Props } from './props.js';
+import { release } from './release.js';
 import {
   boardTexture,
   brickTexture,
@@ -1358,13 +1359,7 @@ export class Venue {
     this.people?.update(dt);
   }
   dispose() {
-    this.group.traverse((o) => {
-      o.geometry?.dispose();
-      const list = Array.isArray(o.material) ? o.material : [o.material];
-      for (const m of list) {
-        m?.map?.dispose();
-        m?.dispose();
-      }
-    });
+    this.people?.dispose();
+    release(this.group);
   }
 }

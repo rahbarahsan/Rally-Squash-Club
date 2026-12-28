@@ -40,6 +40,11 @@ export default [
     languageOptions: { globals: globals.node },
   },
   {
+    // Part of this runs inside the page it is photographing.
+    files: ['tools/film.mjs'],
+    languageOptions: { globals: { ...globals.node, ...globals.browser } },
+  },
+  {
     rules: {
       'no-empty': ['error', { allowEmptyCatch: true }],
       'no-unused-vars': [

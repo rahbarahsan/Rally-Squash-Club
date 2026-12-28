@@ -98,8 +98,8 @@ for (let f = 0; f < seconds * FPS; f++) {
     for (const [n, foot] of pose[i].feet.entries()) {
       const last = foot.was;
       if (last && !foot.swing && !last.swing && !p.dive)
-        slide.push(Math.hypot(foot.x - last.x, foot.z - last.z) * FPS);
-      foot.was = { x: foot.x, z: foot.z, swing: foot.swing };
+        slide.push(Math.hypot(foot.bx - last.x, foot.bz - last.z) * FPS);
+      foot.was = { x: foot.bx, z: foot.bz, swing: foot.swing };
       void n;
     }
   });

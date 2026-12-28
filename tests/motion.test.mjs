@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import * as THREE from 'three';
-import { seeded } from '../src/core/court.js';
+import { seeded, wrapAngle } from '../src/core/court.js';
 import { SquashGame } from '../src/core/engine.js';
 import { RIVALS, rivalAttributes, rivalById } from '../src/core/rivals.js';
 import { parseRoster } from '../src/view/assets.js';
@@ -38,7 +38,16 @@ function film(ids, seconds, seed) {
     tempo: 1,
     slowmo: false,
   });
-  const out = { pelvis: [], head: [], hand: [], slide: [], contact: [] };
+  const out = {
+    pelvis: [],
+    head: [],
+    hand: [],
+    slide: [],
+    contact: [],
+    twist: [],
+    lead: [],
+    stepped: [],
+  };
   const track = [{}, {}];
   for (let f = 0; f < seconds * FPS; f++) {
     game.update(1 / 120);
@@ -70,9 +79,21 @@ function film(ids, seconds, seed) {
           );
       }
       for (const foot of pose[i].feet) {
-        if (foot.was && !foot.swing && !foot.was.swing && !p.dive)
-          out.slide.push(Math.hypot(foot.x - foot.was.x, foot.z - foot.was.z));
-        foot.was = { x: foot.x, z: foot.z, swing: foot.swing };
+        if (foot.was && !foot.swing && !foot.was.swing && !p.dive) {
+          out.slide.push(
+            Math.hypot(foot.bx - foot.was.x, foot.bz - foot.was.z),
+          );
+          out.twist.push(Math.abs(wrapAngle(foot.yaw - pose[i].hipYaw)));
+        }
+        foot.was = { x: foot.bx, z: foot.bz, swing: foot.swing };
+      }
+      const speed = Math.hypot(p.vx, p.vz);
+      if (speed > 2.5 && !p.dive) {
+        // How far the leading foot is in front of the body, along the run.
+        const ahead = pose[i].feet.map(
+          (q) => ((q.bx - p.x) * p.vx + (q.bz - p.z) * p.vz) / speed,
+        );
+        out.lead.push(Math.max(...ahead));
       }
       if (
         before < 0 &&
@@ -81,6 +102,11 @@ function film(ids, seconds, seed) {
         p.swing > 0 &&
         !p.dive
       ) {
+        const near = pose[i].feet.map((q) =>
+          Math.hypot(q.bx - p.contact.x, q.bz - p.contact.z),
+        );
+        const body = Math.hypot(p.x - p.contact.x, p.z - p.contact.z);
+        out.stepped.push(Math.min(...near) < body - 0.18);
         const w = world(J.racket.clone().addScaledVector(J.racketAxis, RACKET));
         out.contact.push(
           Math.hypot(
@@ -110,6 +136,16 @@ test('a planted foot stays exactly where it was put', () => {
     Math.max(...f.slide) < 0.004,
     `slid ${Math.max(...f.slide)} m in a frame`,
   );
+});
+
+test('legs carry the body: a foot lands in front of every stride', () => {
+  const f = film(['idris', 'astrid'], 60, 11);
+  const trailing = f.lead.filter((a) => a < -0.12).length / f.lead.length;
+  assert.ok(trailing < 0.06, `both feet trailed for ${trailing} of the run`);
+  // Hips turn a long way between a forehand and a backhand. The feet must go with them.
+  assert.ok(at(f.twist, 0.99) < 1.35, `foot twisted ${at(f.twist, 0.99)} rad`);
+  const stepped = f.stepped.filter(Boolean).length / f.stepped.length;
+  assert.ok(stepped > 0.85, `stepped in to only ${stepped} of shots`);
 });
 
 test('the strings meet the ball, for the tallest rival and the smallest', () => {

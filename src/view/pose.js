@@ -4,72 +4,16 @@
 import * as THREE from 'three';
 import { clamp, lerp, smooth, wrapAngle } from '../core/court.js';
 import { DIVE, FOLLOW } from '../core/engine.js';
+import { foresee } from '../core/glide.js';
+import { Footwork } from './footwork.js';
+import { PointSpring, Spring, bearing, ease, track } from './spring.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const euler = new THREE.Euler();
 const turn = (q, pitch, yaw, roll) =>
   q.setFromEuler(euler.set(pitch, yaw, roll, 'YXZ'));
-/** Starts and ends with no speed and no push: how a limb really moves. */
-const ease = (t) => {
-  const k = clamp(t, 0, 1);
-  return k * k * k * (k * (6 * k - 15) + 10);
-};
-const track = (t, keys) => {
-  for (let i = 1; i < keys.length; i++)
-    if (t <= keys[i][0]) {
-      const [a, x] = keys[i - 1];
-      const [b, y] = keys[i];
-      return lerp(x, y, smooth((t - a) / (b - a)));
-    }
-  return keys.at(-1)[1];
-};
 /** Hand to the middle of the strings. */
 export const RACKET = 0.485;
-
-/** A critically damped spring: follows a goal with weight and never overshoots. */
-export class Spring {
-  constructor(x = 0) {
-    this.x = x;
-    this.v = 0;
-  }
-  set(x) {
-    this.x = x;
-    this.v = 0;
-    return x;
-  }
-  to(goal, w, dt) {
-    const e = Math.exp(-w * dt);
-    const d = this.x - goal;
-    const t = (this.v + w * d) * dt;
-    this.x = goal + (d + t) * e;
-    this.v = (this.v - w * t) * e;
-    return this.x;
-  }
-  turn(goal, w, dt) {
-    return this.to(this.x + wrapAngle(goal - this.x), w, dt);
-  }
-}
-class Spring3 {
-  constructor() {
-    this.x = V();
-    this.v = V();
-  }
-  set(p) {
-    this.x.copy(p);
-    this.v.set(0, 0, 0);
-    return this.x;
-  }
-  to(goal, w, dt) {
-    const e = Math.exp(-w * dt);
-    for (const k of ['x', 'y', 'z']) {
-      const d = this.x[k] - goal[k];
-      const t = (this.v[k] + w * d) * dt;
-      this.x[k] = goal[k] + (d + t) * e;
-      this.v[k] = (this.v[k] - w * t) * e;
-    }
-    return this.x;
-  }
-}
 
 /** Proportions measured from a sculpted person (see scripts/athletes). */
 export function measure(j) {
@@ -206,17 +150,17 @@ export class AthletePose {
     this.style = seed % 3;
     this.mood = null;
     this.react = 0;
-    this.feet = null;
+    this.walk = new Footwork(size);
     const spring = (names) =>
       Object.fromEntries(names.split(' ').map((n) => [n, new Spring()]));
     this.k = spring(
-      'yaw hip vx vz ax az lean roll crouch drop rx rz side calm win lose spent run stride bob shiftX lookX lookY soft effort joy breath height low prep commit gap',
+      'yaw hip vx vz ax az lean roll crouch drop rx rz side calm win lose spent run stride bob shiftX lookX lookY soft effort joy breath height low prep commit gap weight',
     );
     this.k.side.set(1);
     this.k.breath.set(0.2);
-    this.aim = new Spring3();
-    this.off = new Spring3();
-    this.pole = new Spring3();
+    this.aim = new PointSpring(V(), V());
+    this.off = new PointSpring(V(), V());
+    this.pole = new PointSpring(V(), V());
     this.tau = BEATS.ready;
     this.rate = 0;
     this.warp = null;
@@ -238,6 +182,13 @@ export class AthletePose {
     this.strideTwist = 0;
     this.rise = 0;
   }
+  get feet() {
+    return this.walk.feet;
+  }
+  /** Set to null to start afresh from wherever the player is next seen. */
+  set feet(v) {
+    this.walk.feet = v;
+  }
   get yaw() {
     return this.k.yaw.x;
   }
@@ -250,31 +201,10 @@ export class AthletePose {
   set hipYaw(v) {
     this.k.hip.set(v);
   }
-  plantFeet(p) {
-    this.feet = [-1, 1].map((side) => ({
-      side,
-      x: p.x + Math.cos(this.yaw) * side * 0.16,
-      z: p.z - Math.sin(this.yaw) * side * 0.16,
-      y: 0,
-      yaw: this.yaw,
-      tilt: new Spring(),
-      heel: new Spring(),
-      push: 0,
-      turn: new Spring(this.yaw),
-      sx: new Spring(),
-      sz: new Spring(),
-      sy: new Spring(),
-      pitch: 0,
-      swing: 0,
-      dur: 0.25,
-      from: { x: 0, z: 0, yaw: 0, pitch: 0 },
-      to: { x: 0, z: 0, yaw: 0 },
-    }));
-  }
   /** Start clean: a new point, a new scene or the first frame of a replay. */
   settle(p) {
     this.yaw = this.hipYaw = p.facing;
-    this.plantFeet(p);
+    this.walk.stand(p, p.facing, p.calm ? 1 : 0);
     this.k.vx.set(p.vx);
     this.k.vz.set(p.vz);
     for (const n of [
@@ -289,6 +219,7 @@ export class AthletePose {
       'shiftX',
       'run',
       'commit',
+      'weight',
     ])
       this.k[n].set(0);
     this.k.calm.set(p.calm ? 1 : 0);
@@ -352,6 +283,88 @@ export class AthletePose {
   }
 
   /**
+   * Turn the body: to the ball while waiting, along the run while covering ground, and
+   * side-on over the last half second before the stroke. Hips lead, shoulders follow.
+   */
+  orient(p, tau, dive, dt) {
+    const { k } = this;
+    const speed = Math.hypot(k.vx.x, k.vz.x);
+    if (dive) {
+      const heading = Math.atan2(-dive.dx, -dive.dz);
+      k.yaw.turn(heading, 15, dt);
+      k.hip.turn(heading, 15, dt);
+      return { hip: heading, run: 0, near: 0, hit: null };
+    }
+    const side = p.side || 1;
+    const swinging = p.swing > 0;
+    const ball = p.windup > 0 || swinging ? p.contact : p.target;
+    const eta = swinging ? 0 : p.eta;
+    const coming = !swinging && ball && eta < 1.2;
+    // 0 while there is time, 1 from just before contact until the swing is through.
+    let near = 0;
+    if (coming) near = smooth((0.64 - eta) / 0.36);
+    if (p.windup > 0) near = 1;
+    if (tau >= 0 && this.after)
+      near = Math.max(near, 1 - smooth((tau - 0.2) / 0.3));
+
+    // ---- side-on, a little more open to a ball out in front
+    if (ball && (coming || tau <= 0.02)) {
+      const spot = swinging ? p : foresee(p, Math.max(0, eta));
+      const angle = Math.atan2(spot.x - ball.x, spot.z - ball.z) * -side;
+      this.strikeYaw =
+        -side * clamp(1.22 * 0.55 + clamp(angle, 0.3, 1.9) * 0.45, 0.75, 1.5);
+      this.spot = { x: spot.x, z: spot.z };
+    }
+    const strikeYaw = this.strikeYaw ?? -side * 1.22;
+
+    // ---- on the move or waiting
+    const vx = k.vx.x;
+    const vz = k.vz.x;
+    const go = smooth((speed - 0.7) / 1.5);
+    const watch = p.calm ? p.facing : p.facing * 0.6;
+    let roam = watch;
+    let hip = p.calm ? p.facing : p.facing * 0.42;
+    let run = 0;
+    if (go > 0) {
+      const travel = Math.atan2(-vx, -vz);
+      const off = wrapAngle(travel - hip);
+      const chasing = !!ball || p.calm;
+      // Recovering, you drop back without turning away; chasing, you turn and run.
+      const back = !chasing && Math.abs(off) > (this.dropping ? 1.5 : 1.85);
+      this.dropping = back;
+      const along = back ? wrapAngle(travel + Math.PI) : travel;
+      const most = chasing ? 2.7 : 1.05;
+      hip = bearing(hip, hip + clamp(wrapAngle(along - hip), -most, most), go);
+      roam = bearing(roam, hip, (chasing ? 0.6 : 0.3) * go);
+      run = go * smooth((Math.abs(Math.cos(travel - hip)) - 0.45) / 0.4);
+    }
+    // Hitting off the other foot leaves the hips more open.
+    const open = this.walk.lunging && this.walk.lead !== (side > 0 ? 0 : 1);
+    const hipStrike = strikeYaw * (open ? 0.55 : 0.9);
+    const yawGoal = bearing(roam, strikeYaw, near);
+    const hipGoal = bearing(hip, hipStrike, near);
+    k.yaw.turn(yawGoal, 11 + near * 5, dt);
+    k.hip.turn(hipGoal, 11 + near * 3, dt);
+    // Shoulders and hips can only part so far.
+    const part = wrapAngle(k.hip.x - k.yaw.x);
+    if (Math.abs(part) > 0.95)
+      k.hip.x -= Math.sign(part) * (Math.abs(part) - 0.95);
+    const hit =
+      (coming && eta < 0.7) || (tau >= 0 && tau < 0.1 && this.after)
+        ? {
+            eta,
+            tau: swinging || (tau >= 0 && this.after) ? Math.max(0, tau) : -1,
+            spot: tau >= 0 && this.after ? p : this.spot || p,
+            yaw: strikeYaw,
+            side,
+            low: 0,
+            short: 0,
+          }
+        : null;
+    return { hip: hipGoal, run, near, hit };
+  }
+
+  /**
    * `p` is a player from the match, or a recorded one. Uses p.target (where the ball
    * will be met), p.spot (where the body will be) and p.eta (seconds until then).
    */
@@ -371,9 +384,9 @@ export class AthletePose {
       : 0;
     if (!dive) this.rise = 0;
 
-    // ---- heading, speed and the forces a body feels
-    const heading = dive ? Math.atan2(-dive.dx, -dive.dz) : p.facing;
-    k.yaw.turn(heading, dive ? 15 : 13, dt);
+    // ---- which way the body faces, and the speed and forces it feels
+    const facing = this.orient(p, tau, dive, dt);
+    const { hit } = facing;
     const [ovx, ovz] = [k.vx.x, k.vz.x];
     k.vx.to(p.vx, 26, dt);
     k.vz.to(p.vz, 26, dt);
@@ -405,21 +418,7 @@ export class AthletePose {
       dt,
     );
 
-    // ---- hips turn to run; shoulders and eyes stay with the ball
-    const run = k.run.to(smooth((speed - 0.35) / 1.5) * (1 - strike), 12, dt);
-    let hipGoal = this.yaw;
-    if (speed > 0.7 && !dive) {
-      let off = wrapAngle(Math.atan2(-vx, -vz) - this.yaw);
-      // Backpedal over short distances, turn and run for long ones.
-      if (Math.abs(off) > (this.backwards ? 1.7 : 2.0) && speed < 2.9) {
-        off = wrapAngle(off + Math.PI);
-        this.backwards = true;
-      } else this.backwards = false;
-      hipGoal =
-        this.yaw +
-        clamp(off, -1.25, 1.25) * smooth((speed - 0.7) / 1.7) * (1 - strike);
-    }
-    k.hip.turn(hipGoal, dive ? 15 : 10.5, dt);
+    const run = k.run.to(facing.run * (1 - strike), 12, dt);
     const hipTurn = wrapAngle(this.hipYaw - this.yaw);
 
     const cos = Math.cos(this.yaw);
@@ -493,16 +492,19 @@ export class AthletePose {
 
     const side = k.side.to(p.side || 1, 13, dt);
     if (dive) this.stepDive(p, dive, dt);
-    else
-      this.step(p, dt, {
-        side: p.side || 1,
+    else {
+      if (hit) {
+        hit.low = low;
+        hit.short = clamp(flat - reach, 0, 0.8);
+      }
+      this.walk.step(p, dt, {
+        hip: this.hipYaw,
+        hipGoal: facing.hip,
+        calm,
         run,
-        short,
-        low,
-        speed,
-        strike,
-        tau,
+        hit,
       });
+    }
 
     // ---- trunk
     const hop = p.split > 0 ? ease(1 - Math.abs(p.split / 0.12 - 1)) : 0;
@@ -512,8 +514,8 @@ export class AthletePose {
     const ready = clamp(1 - run * 0.7 - strike - calm, 0, 1);
     const crouch = k.crouch.to(
       0.03 * (1 - calm) +
-        ready * 0.06 +
-        strike * (0.04 + low * 0.26) +
+        ready * 0.1 +
+        strike * (0.05 + low * 0.26) +
         Math.max(0, short) * 0.24 +
         run * 0.07 -
         high * strike * 0.05 +
@@ -529,7 +531,7 @@ export class AthletePose {
         : 0);
     const lean = k.lean.to(
       0.07 +
-        ready * 0.16 +
+        ready * 0.2 +
         strike * (0.12 + low * 0.5) +
         Math.max(0, short) * 0.4 +
         run * 0.14 -
@@ -548,7 +550,7 @@ export class AthletePose {
       10,
       dt,
     );
-    const stride = k.stride.to(this.strideGoal || 0, 17, dt);
+    const stride = k.stride.to(dive ? 0 : this.walk.stride, 17, dt);
     this.strideTwist = stride;
     const soft = k.soft.to(p.soft ?? 0, 12, dt);
     const swingTurn = (t) =>
@@ -577,42 +579,46 @@ export class AthletePose {
       24,
       dt,
     );
-    const bearing = L.swing > 0 === R.swing > 0 ? 0 : L.swing > 0 ? 1 : -1;
-    k.shiftX.to(bearing * 0.034 * (1 - run * 0.4), 9, dt);
+    const leaning = L.swing > 0 === R.swing > 0 ? 0 : L.swing > 0 ? 1 : -1;
+    k.shiftX.to(leaning * 0.034 * (1 - run * 0.4), 9, dt);
+    // Weight goes from the back foot to the front one through the ball.
+    const weight = k.weight.to(
+      hit ? lerp(-0.07, 0.13, smooth((tau + 0.24) / 0.28)) * facing.near : 0,
+      12,
+      dt,
+    );
     J.pelvis.set(
       k.rx.x * 0.78 + k.shiftX.x,
       size.pelvis - crouch + bob + jumpy * 0.1 + breathe * 0.0025,
-      k.rz.x * 0.78,
+      k.rz.x * 0.78 - weight,
     );
 
     // Feet are fixed in the world, so long strides pull the hips down.
-    const leg = (size.thigh + size.shin) * 0.99;
-    const ankles = this.feet.map((f) => {
+    const leg = (size.thigh + size.shin) * 0.985;
+    const ankle = (f) => {
       const a = local(f.x, 0, f.z);
-      const up = Math.sin(clamp(f.pitch, 0, 1.3)) * 0.105;
-      a.y = size.ankle + f.y + up;
-      return a.addScaledVector(
-        V(Math.sin(f.yaw - this.yaw), 0, Math.cos(f.yaw - this.yaw)),
-        -up * 0.35,
-      );
-    });
+      a.y = size.ankle + f.up;
+      return a;
+    };
     let over = 0;
-    this.feet.forEach((f, i) => {
+    const ankles = this.feet.map((f, i) => {
       const hip = size.hip.clone();
       hip.x *= i ? 1 : -1;
-      hip.applyQuaternion(q.pelvis);
-      const dx = ankles[i].x - (J.pelvis.x + hip.x);
-      const dz = ankles[i].z - (J.pelvis.z + hip.z);
-      const far =
-        J.pelvis.y +
-        hip.y -
-        Math.sqrt(Math.max(0.05, leg * leg - dx * dx - dz * dz)) -
-        ankles[i].y;
+      hip.applyQuaternion(q.pelvis).add(J.pelvis);
+      const missing = (at) => {
+        const flatLeg = (at.x - hip.x) ** 2 + (at.z - hip.z) ** 2;
+        return hip.y - Math.sqrt(Math.max(0.05, leg * leg - flatLeg)) - at.y;
+      };
+      let a = ankle(f);
       // The heel comes up first, as it does when you push off; then the hips give.
-      const heel = f.heel.to(dive ? 0 : clamp(far + 0.012, 0, 0.1), 20, dt);
-      ankles[i].y += heel;
-      f.push = Math.asin(clamp(heel / 0.13, 0, 0.8));
-      over = Math.max(over, (far - heel) * (f.swing > 0 ? 1 - lift(f) : 1));
+      const want = dive || f.swing ? 0 : clamp(missing(a) + 0.01, 0, 0.11);
+      f.push = f.held.to(Math.asin(clamp(want / 0.135, 0, 0.8)), 22, dt);
+      if (f.push > 1e-3 && !dive) {
+        this.walk.seat(f, f.push);
+        a = ankle(f);
+      }
+      over = Math.max(over, missing(a) * (f.swing > 0 ? 1 - lift(f) : 1));
+      return a;
     });
     J.pelvis.y -= k.drop.to(dive ? 0 : clamp(over, 0, 0.3), 17, dt);
     if (dive) this.layOut(p, dive, side, C, { lean, roll });
@@ -662,10 +668,11 @@ export class AthletePose {
       J.hips[i].copy(hip.applyQuaternion(q.pelvis)).add(J.pelvis);
       J.feet[i].copy(ankles[i]);
       const toe = f.yaw - this.yaw;
+      const knee = hipTurn + wrapAngle(f.yaw - this.hipYaw) * 0.62;
       const pole = J.kneePoles[i].set(
-        -Math.sin(toe) + sign * 0.16,
+        -Math.sin(knee) + sign * 0.07,
         0.06,
-        -Math.cos(toe),
+        -Math.cos(knee),
       );
       if (D > 0)
         pole.lerp(
@@ -724,132 +731,11 @@ export class AthletePose {
     return this;
   }
 
-  /** Procedural stepping: each foot stays put until the body has moved past it. */
-  step(p, dt, { side, run, short, low, speed, strike, tau }) {
-    const vx = this.k.vx.x;
-    const vz = this.k.vz.x;
-    const pace = clamp(speed / 4.2, 0, 1);
-    const stance = lerp(0.36, 0.2, pace);
-    const air = lerp(0.3, 0.24, pace);
-    const wide = lerp(lerp(0.165, 0.115, this.k.calm.x), 0.07, run);
-    const hc = Math.cos(this.hipYaw);
-    const hs = Math.sin(this.hipYaw);
-    const striking = strike > 0.04 && tau > -0.36 && tau < 0.2;
-    const lead = side > 0 ? 0 : 1;
-    let stride = 0;
-    this.feet.forEach((f, i) => {
-      const other = this.feet[1 - i];
-      const stagger = f.side * side * 0.05 * (1 - run);
-      const hx = p.x + hc * f.side * wide + hs * stagger;
-      const hz = p.z - hs * f.side * wide + hc * stagger;
-      let tx = hx + vx * (stance * 0.5);
-      let tz = hz + vz * (stance * 0.5);
-      let tyaw = this.hipYaw - f.side * lerp(0.26, 0.04, run);
-      if (striking) {
-        // The hitting stance: lead foot out to the ball, back foot as a brace.
-        const deep = 0.17 + low * 0.14 + Math.max(0, short) * 0.42;
-        const at =
-          i === lead
-            ? V(
-                -side * 0.17 + this.k.rx.x * 1.02,
-                0,
-                -0.2 - deep + this.k.rz.x * 0.98,
-              )
-            : V(side * 0.19 + this.k.rx.x * 0.1, 0, 0.2 + deep * 0.62);
-        const c = Math.cos(this.yaw);
-        const n = Math.sin(this.yaw);
-        const base =
-          p.spot && tau < 0 && !p.windup
-            ? p.spot
-            : { x: p.x + vx * 0.09, z: p.z + vz * 0.09 };
-        tx = base.x + at.x * c + at.z * n;
-        tz = base.z - at.x * n + at.z * c;
-        tyaw = this.yaw + (i === lead ? side * 0.3 : -f.side * 0.3);
-      }
-      const relX = f.x - (striking ? tx : hx);
-      const relZ = f.z - (striking ? tz : hz);
-      const off = Math.hypot(relX, relZ);
-      const behind = speed > 0.3 ? -(relX * vx + relZ * vz) / speed : 0;
-      if (f.swing <= 0) {
-        const late = striking
-          ? off > (i === lead ? 0.12 : 0.24) && tau < 0.05
-          : behind > speed * stance * 0.5 + 0.03 ||
-            off > lerp(0.17, 0.62, pace);
-        const free =
-          other.swing <= 0 ||
-          (other.swing < 1 && other.swing > (run > 0.5 ? 0.62 : 0.9)) ||
-          (striking && i === lead && other.swing > 0.35);
-        const mine =
-          behind >=
-            -((other.x - hx) * vx + (other.z - hz) * vz) /
-              Math.max(speed, 0.3) -
-              0.05 ||
-          striking ||
-          speed < 0.4;
-        if (late && free && mine) {
-          f.swing = 1e-3;
-          f.dur = striking ? clamp(0.02 - tau, 0.17, 0.27) : air;
-          f.from = { x: f.x, z: f.z, yaw: f.yaw, pitch: f.pitch };
-          f.to = { x: tx, z: tz, yaw: tyaw };
-          f.high = 0;
-        }
-        // Heel peels up as the body passes over the foot.
-        const peel =
-          clamp((behind - 0.13) / 0.34, 0, 1) * run +
-          (striking && i !== lead
-            ? 0.75 * strike * clamp(0.4 + short, 0, 1)
-            : 0);
-        f.pitch = f.tilt.to(peel * 0.95, 19, dt);
-        f.y = f.sy.to(0, 30, dt);
-        f.yaw = f.turn.turn(tyaw, off < 0.1 ? 3.2 : 1.2, dt);
-      }
-      if (f.swing > 0) {
-        f.swing = Math.min(1, f.swing + dt / f.dur);
-        const t = f.swing;
-        // The landing spot drifts with the body but settles before touchdown.
-        const chase = (1 - Math.exp(-dt * 11)) * (1 - ease((t - 0.4) / 0.4));
-        f.to.x += (tx - f.to.x) * chase;
-        f.to.z += (tz - f.to.z) * chase;
-        f.to.yaw += wrapAngle(tyaw - f.to.yaw) * chase;
-        const span = Math.hypot(f.to.x - f.from.x, f.to.z - f.from.z);
-        if (span > 1.3) {
-          f.to.x = f.from.x + ((f.to.x - f.from.x) / span) * 1.3;
-          f.to.z = f.from.z + ((f.to.z - f.from.z) / span) * 1.3;
-        }
-        f.dur = Math.max(f.dur, Math.min(span, 1.3) / 4.6);
-        const go = ease(t);
-        f.x = lerp(f.from.x, f.to.x, go);
-        f.z = lerp(f.from.z, f.to.z, go);
-        f.yaw = f.from.yaw + wrapAngle(f.to.yaw - f.from.yaw) * go;
-        const reach = Math.hypot(f.to.x - f.from.x, f.to.z - f.from.z);
-        // Running heels kick up behind; walking feet barely clear the floor.
-        const clear = clamp(0.03 + reach * 0.1 + run * pace * 0.11, 0.03, 0.24);
-        f.high = Math.max(f.high, clear);
-        f.y = Math.pow(Math.sin(Math.pow(t, 0.86) * Math.PI), 2) * clear;
-        const kick = Math.pow(Math.sin(t * Math.PI), 2) * run * pace * 0.8;
-        f.pitch =
-          f.from.pitch * (1 - ease(t * 1.25)) +
-          kick -
-          ease((t - 0.55) / 0.4) * 0.16 * run;
-        f.tilt.set(f.pitch);
-        f.turn.set(f.yaw);
-        f.sy.set(f.y);
-        stride += f.side * Math.cos(t * Math.PI);
-        if (t >= 1) {
-          f.swing = 0;
-          f.landed = true;
-        }
-      } else if (other.swing <= 0) stride += this.k.stride.x * 0.5;
-    });
-    this.strideGoal = clamp(stride, -1, 1);
-  }
-
   /** Feet during a dive trail behind the body, then tuck in to stand up. */
   stepDive(p, d, dt) {
     const over = d.t - d.hitAt;
     const rise = ease((over - DIVE.down) / DIVE.up);
     this.rise = rise;
-    this.strideGoal = 0;
     this.feet.forEach((f, i) => {
       const first = i === (p.side > 0 ? 0 : 1);
       const lag = first ? 0.06 : -0.04;
@@ -880,21 +766,23 @@ export class AthletePose {
       // Follow in the moving body's frame, so speed carries through take-off.
       if (d.t < dt * 1.5 || f.diving !== d.x0) {
         f.diving = d.x0;
-        f.sx.set(f.x - p.x);
-        f.sz.set(f.z - p.z);
-        f.sy.set(f.y);
-        f.tilt.set(f.pitch);
+        f.sx.set(f.bx - p.x);
+        f.sz.set(f.bz - p.z);
+        f.sy.set(f.lift);
+        f.sole.set(f.pitch);
+        f.spin.set(f.yaw);
       }
-      f.x = p.x + f.sx.to(tx - p.x, 17, dt);
-      f.z = p.z + f.sz.to(tz - p.z, 17, dt);
-      f.y = Math.max(0, f.sy.to(y * (1 - tuck), 19, dt));
-      f.yaw = f.turn.turn(this.yaw, 12, dt);
-      f.pitch = f.tilt.to(
+      f.bx = p.x + f.sx.to(tx - p.x, 17, dt);
+      f.bz = p.z + f.sz.to(tz - p.z, 17, dt);
+      f.lift = Math.max(0, f.sy.to(y * (1 - tuck), 19, dt));
+      f.yaw = f.spin.turn(this.yaw, 12, dt);
+      f.pitch = f.sole.to(
         lerp(1.15 * smooth(d.t / d.hitAt), i ? 0.2 : 0, tuck),
         15,
         dt,
       );
       f.swing = 0;
+      this.walk.seat(f);
     });
   }
   /** Trunk during a dive: launch, flight, belly slide, push-up, stand. */
@@ -979,11 +867,12 @@ export class AthletePose {
     const both = (a, b) => b.lerp(a, fore);
     const pump = m.stride * m.run;
 
-    const ready = from(0.2, -0.14 + pump * 0.04, -0.38 + pump * 0.14).lerp(
+    // Racket head up, in front of the chest, where either side is a short way off.
+    const ready = from(0.15, -0.07 + pump * 0.04, -0.43 + pump * 0.16).lerp(
       from(0.3, -0.42, -0.1 + pump * 0.07),
       m.calm,
     );
-    const readyAxis = V(-0.62, 0.5, -0.6).lerp(V(0.05, -0.75, -0.62), m.calm);
+    const readyAxis = V(-0.44, 0.76, -0.48).lerp(V(0.05, -0.75, -0.62), m.calm);
     if (m.winner > 0.001) {
       const beat = Math.sin(Math.min(this.react * 10, Math.PI * 3)) * 0.08;
       ready.lerp(
@@ -1202,9 +1091,9 @@ export class AthletePose {
     const inStroke =
       tau < 0 ? ease((tau + 0.5) / 0.25) : 1 - ease((tau - 0.3) / 0.3);
     const pole = V(
-      lerp(0.75, lerp(0.3, 0.95, fore), inStroke),
-      lerp(-0.8, lerp(-0.75, -0.6, fore), inStroke),
-      lerp(0.35, lerp(0.05, 0.1, fore), inStroke),
+      lerp(0.42, lerp(0.3, 0.95, fore), inStroke),
+      lerp(-0.95, lerp(-0.75, -0.6, fore), inStroke),
+      lerp(0.25, lerp(0.05, 0.1, fore), inStroke),
     ).lerp(V(0.6, 0.75, 0.2), W * 0.5);
     this.bend(1, pole, dt);
     solveJoint(
@@ -1218,9 +1107,13 @@ export class AthletePose {
 
     // Free arm: balance, pump, fist, floor. A spring in the chest's own frame.
     const goal = V(
-      -0.25 - m.strike * 0.22 - m.calm * 0.05,
-      -0.16 + m.strike * 0.2 - m.calm * 0.3 - pump * 0.05,
-      -0.3 - pump * 0.2 + lerp(0.26, -0.1, fore) * m.strike + m.calm * 0.24,
+      -0.13 - m.run * 0.12 - m.strike * 0.34 * (1 - m.run) - m.calm * 0.17,
+      -0.12 - m.run * 0.04 + m.strike * 0.16 - m.calm * 0.34 - pump * 0.05,
+      -0.42 +
+        m.run * 0.12 -
+        pump * 0.2 +
+        lerp(0.38, 0.02, fore) * m.strike +
+        m.calm * 0.36,
     );
     if (m.winner > 0.001)
       goal.lerp(
@@ -1260,7 +1153,11 @@ export class AthletePose {
     }
     J.hands[0].copy(free);
     this.shoulder(0, J.hands[0]);
-    this.bend(0, V(-0.85, -0.6, 0.35), dt);
+    this.bend(
+      0,
+      V(lerp(-0.5, -0.85, m.strike), lerp(-0.95, -0.6, m.strike), 0.3),
+      dt,
+    );
     solveJoint(
       J.elbows[0],
       J.shoulders[0],
