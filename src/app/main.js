@@ -20,7 +20,7 @@ import {
 } from '../core/rivals.js';
 import { Stage } from '../view/stage.js';
 import { Backdrop } from './backdrop.js';
-import { h, moveFocus } from './dom.js';
+import { h, moveFocus, openSpace, panelsOf } from './dom.js';
 import { Sound } from './audio.js';
 import { Controls } from './input.js';
 import { Hud } from './hud.js';
@@ -94,9 +94,11 @@ class App {
     this.root.dataset.device = this.device;
     this.applySettings();
     this.backdrop = new Backdrop(this);
+    this.panels = new ResizeObserver(() => this.makeRoom());
     addEventListener('resize', () => {
       this.session?.frameCourt?.();
       this.screen?.resize?.();
+      this.makeRoom();
     });
     document.addEventListener('visibilitychange', () => {
       this.sound.sleep(document.hidden);
@@ -236,8 +238,7 @@ class App {
   show(name, params = {}, cut = false) {
     const next = screens[name](this, params);
     const over = next.over;
-    this.screen?.leave?.();
-    this.screen?.el.remove();
+    this.clearScreen();
     this.screen = next;
     this.screenName = name;
     if (this.session && !over) {
@@ -252,7 +253,20 @@ class App {
     this.hud.el.classList.toggle('away', !!over);
     this.layer.append(next.el);
     next.enter(cut);
+    this.makeRoom();
+    for (const p of panelsOf(next.el)) this.panels.observe(p);
     if (!this.opening) this.focusFirst();
+  }
+  clearScreen() {
+    this.panels.disconnect();
+    this.screen?.leave?.();
+    this.screen?.el.remove();
+    this.screen = null;
+    this.stage.rig.free = null;
+  }
+  /** Keep whoever is standing for a picture clear of the panels. */
+  makeRoom() {
+    if (this.screen) this.stage.rig.free = openSpace(this.screen.el);
   }
   focusFirst() {
     if (this.device === 'touch') return;
@@ -323,9 +337,7 @@ class App {
   begin(make, quick) {
     this.lastGame = make;
     this.curtain(() => {
-      this.screen?.leave?.();
-      this.screen?.el.remove();
-      this.screen = null;
+      this.clearScreen();
       this.session?.close();
       this.stage.dressed = null;
       this.session = make();
@@ -473,9 +485,7 @@ class App {
   }
   resume() {
     this.hud.el.classList.remove('away');
-    this.screen?.leave?.();
-    this.screen?.el.remove();
-    this.screen = null;
+    this.clearScreen();
     const s = this.session;
     if (!s) return;
     this.controls.assign(s.setup.seats || ['all', null]);

@@ -203,3 +203,22 @@ export function levelRow(label, value, set) {
   row.setAttribute('aria-valuenow', v);
   return row;
 }
+/** The panels of a screen, which are always its direct children. */
+export const panelsOf = (el) =>
+  [...(el?.children || [])].filter((c) => c.matches('.wall, .side'));
+/** The part of the window that no panel covers, in pixels: room for a person to stand. */
+export function openSpace(el) {
+  const [w, h] = [innerWidth, innerHeight];
+  const free = { left: 0, top: 0, right: w, bottom: h };
+  for (const p of panelsOf(el)) {
+    const r = p.getBoundingClientRect();
+    if (!r.width || !r.height) continue;
+    if (r.width > w * 0.8) {
+      // A sheet: from the bottom, a header across the top, or the whole window.
+      if (r.top > h * 0.12) free.bottom = Math.min(free.bottom, r.top);
+      else if (r.bottom < h * 0.5) free.top = Math.max(free.top, r.bottom);
+    } else if (r.left + r.right < w) free.left = Math.max(free.left, r.right);
+    else free.right = Math.min(free.right, r.left);
+  }
+  return free;
+}

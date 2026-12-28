@@ -35,6 +35,7 @@ export function aimCamera(camera, view, aspect) {
   if (view.roll) camera.rotateZ(view.roll);
   camera.fov = view.fov;
   camera.aspect = aspect;
+  camera.near = view.near || 0.1;
   camera.updateProjectionMatrix();
   camera.projectionMatrix.elements[8] += view.sx || 0;
   camera.projectionMatrix.elements[9] += view.sy || 0;
@@ -122,7 +123,8 @@ export class CameraRig {
     this.close = null;
     this.focus = 0;
     this.sway = new THREE.Vector3();
-    this.menuShift = [0, 0];
+    /** The part of the window panels leave open, in pixels, or null for all of it. */
+    this.free = null;
   }
   resize(width, height) {
     this.width = width;
@@ -233,6 +235,29 @@ export class CameraRig {
       rate: 12,
     };
   }
+  /** A person standing at `w`, seen from `angle` at `away` metres, filling the open space. */
+  standing(w, angle, away, high) {
+    const { width: W, height: H } = this;
+    let f = this.free || { left: 0, top: 0, right: W, bottom: H };
+    // A panel that covers nearly everything leaves nowhere to stand: use the lot.
+    if (f.right - f.left < W * 0.16 || f.bottom - f.top < H * 0.16)
+      f = { left: 0, top: 0, right: W, bottom: H };
+    const wide = ((f.right - f.left) / H) * away;
+    const tall = ((f.bottom - f.top) / H) * away;
+    // Two metres and a bit from shoe to hair, and room for the elbows.
+    const half = Math.max(1.16 / tall, 0.74 / wide);
+    return {
+      pos: new THREE.Vector3(
+        w.x + Math.sin(angle) * away,
+        high,
+        w.z + Math.cos(angle) * away,
+      ),
+      look: new THREE.Vector3(w.x, 0.95, w.z),
+      fov: clamp((Math.atan(half) * 360) / Math.PI, 20, 74),
+      sx: 1 - (f.left + f.right) / W,
+      sy: (f.top + f.bottom) / H - 1,
+    };
+  }
   goal(scene, dt) {
     const t = this.t;
     const portrait = this.width / this.height < 0.9;
@@ -303,29 +328,13 @@ export class CameraRig {
         // Come round to their face, whichever way they are turned.
         if (t < 0.05 || this.facing === undefined) this.facing = w.facing || 0;
         const a = this.facing + Math.PI + 0.5 + t * 0.12;
-        const r = portrait ? 4.8 : 3.7;
-        return {
-          pos: V3(w.x + Math.sin(a) * r, 1.15, w.z + Math.cos(a) * r),
-          look: V3(w.x, 1.12, w.z),
-          fov: 36,
-          sx: portrait ? 0 : -0.42,
-          sy: portrait ? -0.36 : 0,
-          rate: 4,
-        };
+        return { ...this.standing(w, a, portrait ? 4.8 : 4, 1.2), rate: 4 };
       }
-      case 'portrait': {
-        const w = P[0];
-        const a = Math.sin(t * 0.3) * 0.1;
-        const r = 4.1;
+      case 'portrait':
         return {
-          pos: V3(w.x + Math.sin(a) * r, 1.3, w.z - Math.cos(a) * r),
-          look: V3(w.x, 0.93, w.z),
-          fov: portrait ? 44 : 31,
-          sx: this.menuShift[0],
-          sy: this.menuShift[1],
+          ...this.standing(P[0], Math.PI + Math.sin(t * 0.3) * 0.1, 4.1, 1.3),
           rate: 6,
         };
-      }
       case 'replay': {
         const b = scene.ball;
         const side = this.target || 1;
@@ -360,6 +369,8 @@ export class CameraRig {
           sx: 0,
           sy: 0,
           up: wide ? V3(1, 0, 0) : V3(0, 0, -1),
+          // Looks through the roof: beams and signs above the walls are cut away.
+          near: high - 5,
           rate: 5,
         };
       }
@@ -371,8 +382,8 @@ export class CameraRig {
           pos: V3(Math.sin(a) * r, portrait ? 10 : 7.4, 4.6 + Math.cos(a) * r),
           look: V3(0, 1.2, 4.6),
           fov: portrait ? 46 : 36,
-          sx: this.menuShift[0],
-          sy: this.menuShift[1],
+          sx: 0,
+          sy: 0,
           rate: 2.4,
         };
       }
@@ -395,6 +406,7 @@ export class CameraRig {
     const j = this.shake * this.shake * (this.calm ? 0 : 1);
     const view = {
       ...n,
+      near: g.near && n.pos.y > g.near + 4.7 ? g.near : 0,
       pos: n.pos
         .clone()
         .add(

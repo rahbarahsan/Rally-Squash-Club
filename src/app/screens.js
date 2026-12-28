@@ -55,6 +55,23 @@ const wall = (cls, title, body, tin, app, to) =>
 const go = (label, run, props = {}) =>
   h('button.go', { onclick: run, 'data-first': true, ...props }, label);
 
+const KINDS = [
+  ['up', 'Drive'],
+  ['angle', 'Crosscourt'],
+  ['scoop', 'Lob'],
+  ['down', 'Drop'],
+  ['chop', 'Kill'],
+  ['side', 'Boast'],
+];
+/** Every shot and the swipe that plays it. */
+const grammar = () =>
+  h(
+    'div.grammar',
+    {},
+    KINDS.map(([k, name]) =>
+      h('figure', {}, swipeGlyph(k, 58), h('figcaption', {}, name)),
+    ),
+  );
 /** A line that says how sharing went, and the action that does it. */
 function sharing(words) {
   const status = h('p.said', { role: 'status' });
@@ -382,14 +399,11 @@ export function ladder(app, { rival: wanted } = {}) {
   );
   return {
     el,
-    enter(cut) {
+    enter() {
       pick(who);
       ready = true;
       app.backdrop.dress(who.venue, who.look);
-      app.backdrop.show('portrait', {
-        cut: cut || true,
-        shift: portraitShift(),
-      });
+      app.backdrop.show('portrait', { cut: true });
       rows.get(who.id).scrollIntoView({ block: 'center' });
       requestAnimationFrame(() =>
         app.device === 'touch'
@@ -397,15 +411,8 @@ export function ladder(app, { rival: wanted } = {}) {
           : card.querySelector('.go')?.focus({ preventScroll: true }),
       );
     },
-    resize: () => (app.stage.rig.menuShift = portraitShift()),
   };
 }
-/** Where a standing player goes so the panels do not cover them. */
-const portraitShift = (side = 'middle') => {
-  const tall = innerHeight > innerWidth;
-  if (tall) return [0, -0.5];
-  return [side === 'left' ? -0.42 : 0.04, 0];
-};
 
 // ------------------------------------------------------------------------ quick match
 const LEVELS = [
@@ -465,9 +472,8 @@ export function quick(app) {
     el,
     enter: () => (
       app.backdrop.dress(q.venue, rivalById(q.rival).look),
-      app.backdrop.show('portrait', { cut: true, shift: portraitShift('left') })
+      app.backdrop.show('portrait', { cut: true })
     ),
-    resize: () => (app.stage.rig.menuShift = portraitShift('left')),
   };
 }
 
@@ -572,9 +578,8 @@ export function versus(app) {
     el,
     enter: () => (
       app.backdrop.dress(v.venue),
-      app.backdrop.show('portrait', { cut: true, shift: portraitShift('left') })
+      app.backdrop.show('portrait', { cut: true })
     ),
-    resize: () => (app.stage.rig.menuShift = portraitShift('left')),
     tick: () => drawn !== `${app.controls.padCount}${app.device}` && redraw(),
   };
 }
@@ -637,9 +642,8 @@ export function training(app) {
     el,
     enter: () => (
       app.backdrop.dress('club'),
-      app.backdrop.show('portrait', { cut: true, shift: portraitShift('left') })
+      app.backdrop.show('portrait', { cut: true })
     ),
-    resize: () => (app.stage.rig.menuShift = portraitShift('left')),
   };
 }
 
@@ -706,9 +710,8 @@ export function daily(app) {
     el,
     enter: () => (
       app.backdrop.dress('riverside'),
-      app.backdrop.show('portrait', { cut: true, shift: portraitShift('left') })
+      app.backdrop.show('portrait', { cut: true })
     ),
-    resize: () => (app.stage.rig.menuShift = portraitShift('left')),
   };
 }
 
@@ -978,9 +981,8 @@ export function locker(app, { tab = 'you' } = {}) {
     el,
     enter: () => (
       app.backdrop.dress('club'),
-      app.backdrop.show('portrait', { cut: true, shift: portraitShift('left') })
+      app.backdrop.show('portrait', { cut: true })
     ),
-    resize: () => (app.stage.rig.menuShift = portraitShift('left')),
   };
 }
 
@@ -1034,15 +1036,16 @@ export function records(app) {
     el,
     enter: () => (
       app.backdrop.dress('club'),
-      app.backdrop.show('portrait', { cut: true, shift: portraitShift('left') })
+      app.backdrop.show('portrait', { cut: true })
     ),
-    resize: () => (app.stage.rig.menuShift = portraitShift('left')),
   };
 }
 
 // --------------------------------------------------------------------------- settings
 export function settings(app, { from = 'home', over = false } = {}) {
   const { save } = app;
+  // Only what matters to the device in hand.
+  const touch = app.device === 'touch';
   const s = save.data.settings;
   const set = (k) => (v) => {
     s[k] = v;
@@ -1149,21 +1152,23 @@ export function settings(app, { from = 'home', over = false } = {}) {
             })[v],
         },
       ),
-      stepRow(
-        'Mouse',
-        [
-          ['hold', 'Hold and flick'],
-          ['free', 'Just flick'],
-        ],
-        s.mouse,
-        set('mouse'),
-        {
-          note: (v) =>
-            v === 'hold'
-              ? 'Hold the left button while you swipe'
-              : 'Swipe without pressing anything',
-        },
-      ),
+      touch
+        ? null
+        : stepRow(
+            'Mouse',
+            [
+              ['hold', 'Hold and flick'],
+              ['free', 'Just flick'],
+            ],
+            s.mouse,
+            set('mouse'),
+            {
+              note: (v) =>
+                v === 'hold'
+                  ? 'Hold the left button while you swipe'
+                  : 'Swipe without pressing anything',
+            },
+          ),
       stepRow(
         'Swipe length',
         [
@@ -1174,31 +1179,35 @@ export function settings(app, { from = 'home', over = false } = {}) {
         s.swipeSize,
         set('swipeSize'),
       ),
-      stepRow(
-        'Swiping hand',
-        [
-          ['right', 'Right'],
-          ['left', 'Left'],
-        ],
-        s.hand,
-        set('hand'),
-        { note: 'Which side of a touchscreen steers' },
-      ),
+      touch
+        ? stepRow(
+            'Swiping hand',
+            [
+              ['right', 'Right'],
+              ['left', 'Left'],
+            ],
+            s.hand,
+            set('hand'),
+            { note: 'Which side of a touchscreen steers' },
+          )
+        : null,
       stepRow('Help with late swipes', yes, s.safety, set('safety'), {
         note: 'Plays a safe drive if you miss your moment',
       }),
       stepRow('Rumble', yes, s.rumble, set('rumble')),
-      h(
-        'details.more',
-        {},
-        h('summary', {}, 'Change keys'),
-        h(
-          'p',
-          {},
-          'Arrow keys always swipe: up, down, or two at once for an angle. Hold Shift for a lob or a kill.',
-        ),
-        keys,
-      ),
+      touch
+        ? null
+        : h(
+            'details.more',
+            {},
+            h('summary', {}, 'Change keys'),
+            h(
+              'p',
+              {},
+              'Arrow keys always swipe: up, down, or two at once for an angle. Hold Shift for a lob or a kill.',
+            ),
+            keys,
+          ),
     ),
     group(
       'On court',
@@ -1333,11 +1342,7 @@ export function settings(app, { from = 'home', over = false } = {}) {
     enter: () =>
       over ||
       (app.backdrop.dress('club'),
-      app.backdrop.show('portrait', {
-        cut: true,
-        shift: portraitShift('left'),
-      })),
-    resize: () => over || (app.stage.rig.menuShift = portraitShift('left')),
+      app.backdrop.show('portrait', { cut: true })),
     leave: () => (app.controls.capture = null),
   };
 }
@@ -1363,22 +1368,13 @@ export function licences(app) {
     el,
     enter: () => (
       app.backdrop.dress('club'),
-      app.backdrop.show('portrait', { cut: true, shift: portraitShift('left') })
+      app.backdrop.show('portrait', { cut: true })
     ),
-    resize: () => (app.stage.rig.menuShift = portraitShift('left')),
   };
 }
 
 // ------------------------------------------------------------------------------ pause
 export function pause(app) {
-  const kinds = [
-    ['up', 'Drive'],
-    ['angle', 'Crosscourt'],
-    ['scoop', 'Lob'],
-    ['down', 'Drop'],
-    ['chop', 'Kill'],
-    ['side', 'Boast'],
-  ];
   const el = h(
     'main.set.pause',
     {},
@@ -1389,13 +1385,7 @@ export function pause(app) {
       h(
         'div.body',
         {},
-        h(
-          'div.grammar',
-          {},
-          kinds.map(([k, n]) =>
-            h('figure', {}, swipeGlyph(k, 58), h('figcaption', {}, n)),
-          ),
-        ),
+        grammar(),
         h(
           'p.lead',
           {},
@@ -1570,7 +1560,6 @@ export function result(app, { r, setup, gain, fresh, unlocked }) {
       );
       if (gain?.length) setTimeout(() => app.sound.coin(gain.length * 3), 1500);
       app.sound.play(won || two ? 'club' : 'calm');
-      app.stage.rig.menuShift = portraitShift('left');
     },
     back: () => app.show('home'),
   };
@@ -1670,6 +1659,7 @@ export function welcome(app) {
           {},
           'Every shot is one swipe. Learn all of them in two minutes, or walk straight on to court.',
         ),
+        grammar(),
       ),
       h(
         'footer.tin',
@@ -1687,9 +1677,8 @@ export function welcome(app) {
     el,
     enter: () => (
       app.backdrop.dress('club'),
-      app.backdrop.show('portrait', { cut: true, shift: portraitShift('left') })
+      app.backdrop.show('portrait', { cut: true })
     ),
-    resize: () => (app.stage.rig.menuShift = portraitShift('left')),
     back: () => app.skipIntro(),
   };
 }

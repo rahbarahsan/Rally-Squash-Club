@@ -29,7 +29,7 @@ export class Backdrop {
     this.app.sound.setRoom(venue);
     this.app.sound.setMurmur(v.crowd * 0.25);
   }
-  show(kind, { cut = false, shift = [0, 0] } = {}) {
+  show(kind, { cut = false } = {}) {
     const p = this.game.players[0];
     if (this.kind !== kind || cut) {
       if (kind === 'portrait')
@@ -38,7 +38,6 @@ export class Backdrop {
       this.game.ball.x = 0;
     }
     this.kind = kind;
-    this.stage.rig.menuShift = shift;
     this.stage.rig.set(kind, { cut });
     this.stage.setZones([]);
   }
