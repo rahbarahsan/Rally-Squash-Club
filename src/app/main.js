@@ -18,6 +18,7 @@ import {
   rivalById,
   rivalTempo,
 } from '../core/rivals.js';
+import { Governor } from '../view/governor.js';
 import { Stage } from '../view/stage.js';
 import { Backdrop } from './backdrop.js';
 import { h, moveFocus, openSpace, panelsOf } from './dom.js';
@@ -61,7 +62,10 @@ class App {
         font('800 40px "Anybody Variable"'),
         font('500 16px "Instrument Sans Variable"'),
       ]);
-      this.stage = new Stage(court, { quality: this.pickQuality() });
+      this.tune();
+      const { quality, scale } = this.governor.step;
+      this.stage = new Stage(court, { quality });
+      this.stage.setScale(scale);
     } catch (e) {
       console.error(e);
       say.textContent = /webgl/i.test(String(e))
@@ -99,11 +103,13 @@ class App {
     this.applySettings();
     this.backdrop = new Backdrop(this);
     this.panels = new ResizeObserver(() => this.makeRoom());
-    addEventListener('resize', () => {
-      this.session?.frameCourt?.();
-      this.screen?.resize?.();
-      this.makeRoom();
-    });
+    addEventListener('resize', () => this.refit());
+    this.stage.onresize = () => {
+      this.refit();
+      // A new size starts out blank, so draw it before anybody sees that.
+      if (!this.halted)
+        (this.session || this.backdrop)?.tick(0, this.last || 0);
+    };
     document.addEventListener('visibilitychange', () => {
       this.sound.sleep(document.hidden);
       if (document.hidden) {
@@ -172,6 +178,73 @@ class App {
     addEventListener('keydown', open, true);
     boot.addEventListener('pointerdown', open);
   }
+  /** The window changed size, or the phone was turned. */
+  refit() {
+    const wide = this.stage.width > this.stage.height;
+    // Turning a phone is sudden, and a camera that drifts after it feels seasick.
+    if (this.wide !== undefined && wide !== this.wide)
+      this.stage.rig.cut = true;
+    this.wide = wide;
+    this.session?.frameCourt?.();
+    this.screen?.resize?.();
+    this.makeRoom();
+  }
+
+  // -------------------------------------------------------------- keeping up to speed
+  /** Begin with the picture that suited this device last time. */
+  tune() {
+    const auto = this.settings.quality === 'auto';
+    const start = this.pickQuality();
+    const { picture } = this.save.data;
+    this.governor = new Governor({
+      start,
+      auto,
+      dpr: devicePixelRatio || 1,
+      at: auto && picture.from === start ? picture.at : 0,
+    });
+  }
+  /**
+   * Draw what the governor chose. A change of quality rebuilds the court, so in a rally
+   * the picture only shrinks, and the rest waits for the point to end.
+   */
+  fitPicture() {
+    const { stage, session, governor } = this;
+    const { quality, scale } = governor.step;
+    this.unfit =
+      quality !== stage.quality &&
+      !!session?.running &&
+      !session.paused &&
+      session.game.phase !== 'point';
+    if (this.unfit) {
+      stage.setScale(Math.min(stage.scale, 0.7));
+      return;
+    }
+    if (quality !== stage.quality) stage.setQuality(quality);
+    stage.setScale(scale);
+    if (this.settings.quality === 'auto') {
+      this.save.data.picture = { from: this.pickQuality(), at: governor.at };
+      this.save.write();
+    }
+  }
+  /** Frames a second in the corner, for finding out what a device can do. */
+  showPace(ms) {
+    if (!this.settings.pace) {
+      this.pace?.el.remove();
+      this.pace = null;
+      return;
+    }
+    if (!this.pace) {
+      this.pace = { el: h('div.pace'), ms: 0, n: 0 };
+      this.root.append(this.pace.el);
+    }
+    const p = this.pace;
+    p.ms += ms;
+    p.n++;
+    if (p.ms < 500) return;
+    const { quality, ratio } = this.stage;
+    p.el.textContent = `${Math.round((1000 * p.n) / p.ms)} fps, ${quality} ${Math.round(ratio * 100)}%`;
+    p.ms = p.n = 0;
+  }
   pickQuality() {
     const { quality } = this.settings;
     if (quality !== 'auto') return quality;
@@ -184,7 +257,9 @@ class App {
     this.root.classList.toggle('big', s.bigText);
     this.sound.levels();
     if (which === 'quality' && this.stage) {
-      this.stage.setQuality(this.pickQuality());
+      this.tune();
+      this.stage.setQuality(this.governor.step.quality);
+      this.stage.setScale(this.governor.step.scale);
       this.stage.dressed = null;
       if (this.session)
         this.stage.setLooks(
@@ -247,23 +322,23 @@ class App {
     const ms = t - this.last;
     this.last = t;
     if (this.halted || document.hidden) return;
-    const dt = Math.min(0.05, Math.max(0, ms / 1000));
+    // Below fifteen frames a second the match slows down rather than skip.
+    const dt = Math.min(1 / 15, Math.max(0, ms / 1000));
+    const { governor } = this;
+    // A new size leaves the canvas blank, so it changes just before drawing.
+    if (this.unfit) this.fitPicture();
+    const from = performance.now();
     (this.session || this.backdrop).tick(dt, t);
     this.screen?.tick?.(dt);
-    if (ms < 250) this.stage.adapt(ms);
-    // A machine that still struggles at half resolution gets a lighter picture.
-    if (
-      this.settings.quality === 'auto' &&
-      this.stage.scale < 0.56 &&
-      !this.eased
-    ) {
-      this.eased = true;
-      const lower = { high: 'medium', medium: 'low' }[this.stage.quality];
-      if (lower) {
-        this.stage.setQuality(lower);
-        setTimeout(() => (this.eased = false), 8000);
-      }
-    }
+    this.showPace(ms);
+    if (this.unfit) return;
+    const probing = governor.probing;
+    this.unfit = probing
+      ? governor.cost(this.stage.finish() - from)
+      : governor.frame(ms);
+    // Before a match there is time to get it right: measure again after a change.
+    if (probing && this.unfit && this.session && !this.session.running)
+      governor.probe();
   }
 
   // --------------------------------------------------------------------------- screens
@@ -414,7 +489,7 @@ class App {
           names: [me.name, rival.name.split(' ')[0]],
           looks: [me.look, rival.look],
           trail: me.trail,
-          attrs: [me.attrs, rivalAttributes(rival, OFFSETS[q.level])],
+          attrs: [me.attrs, rivalAttributes(rival)],
           humans: [true, false],
           format: FORMATS[q.format],
           tempo: rivalTempo(rival),
@@ -440,7 +515,7 @@ class App {
           humans: [true, true],
           footwork: touch ? ['auto', 'auto'] : [s, s],
           format: FORMATS[v.format],
-          tempo: 0.9,
+          tempo: 0.97,
           seats: v.seats,
           onEnd: (r) => this.finishMatch(r),
         }),

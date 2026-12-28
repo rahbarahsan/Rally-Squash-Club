@@ -12,8 +12,12 @@ test('opens at the clubhouse and every screen fits the window', async ({
   await expect(
     page.getByRole('navigation', { name: 'Main menu' }),
   ).toBeVisible();
-  const { width } = page.viewportSize();
+  // Including the narrowest phones people still carry.
+  const { width: usual, height } = page.viewportSize();
+  const width = Math.min(usual, usual < height ? 360 : usual);
+  if (width < usual) await page.setViewportSize({ width, height });
   for (const name of [
+    'home',
     'ladder',
     'quick',
     'versus',
@@ -24,8 +28,7 @@ test('opens at the clubhouse and every screen fits the window', async ({
     'settings',
   ]) {
     await page.evaluate((n) => globalThis.app.show(n), name);
-    const el = page.locator('.layer > *').first();
-    await expect(el).toBeVisible();
+    await expect(page.locator('.layer button').first()).toBeVisible();
     const wide = await page.evaluate(
       () => document.documentElement.scrollWidth,
     );
@@ -48,6 +51,61 @@ test('opens at the clubhouse and every screen fits the window', async ({
     );
     expect(bad, name).toEqual([]);
   }
+  expect(problems).toEqual([]);
+});
+
+test('a newcomer can play anybody, anywhere', async ({ page }) => {
+  const problems = listen(page);
+  await enter(page);
+  await page.evaluate(() => globalThis.app.show('quick'));
+  const rivals = page.getByRole('radio');
+  await expect(rivals).toHaveCount(21);
+  await expect(page.getByRole('radio', { checked: true })).toHaveCount(1);
+  await page.getByRole('radio', { name: 'Zara' }).click();
+  await takeClock(page);
+  await page.getByRole('button', { name: 'Play' }).click();
+  await page.waitForFunction(() => globalThis.app.session?.card);
+  const [rival, again] = await page.evaluate(() => [
+    globalThis.app.session.setup.rival.id,
+    globalThis.app.save.data.quick.rival,
+  ]);
+  expect(rival).toBe('zara');
+  expect(again, 'and is offered them again next time').toBe('zara');
+  expect(problems).toEqual([]);
+});
+
+test('turning the phone in the middle of a rally shows the whole court at once', async ({
+  page,
+}) => {
+  const problems = listen(page);
+  await enter(page);
+  await quickMatch(page);
+  await page.evaluate(() => {
+    globalThis.app.session.game.intend(0, { type: 'serve', power: 0.5 });
+    globalThis.step(90, null, false);
+  });
+  const { width, height } = page.viewportSize();
+  await page.setViewportSize({ width: height, height: width });
+  await page.waitForFunction((w) => globalThis.app.stage.width === w, height);
+  const seen = await page.evaluate(() => {
+    // One frame, not a second of drifting.
+    globalThis.step(1);
+    const { rig } = globalThis.app.stage;
+    const V = rig.camera.position.constructor;
+    return [
+      [-3.2, 0, 0],
+      [3.2, 0, 0],
+      [0, 4.3, 0],
+      [0, 0, 8.9],
+    ].map((p) => {
+      const q = new V(...p).project(rig.camera);
+      return Math.max(Math.abs(q.x), Math.abs(q.y));
+    });
+  });
+  for (const edge of seen) expect(edge).toBeLessThan(1.02);
+  expect(await page.evaluate(() => globalThis.app.session.game.phase)).toBe(
+    'rally',
+  );
   expect(problems).toEqual([]);
 });
 
@@ -82,10 +140,12 @@ test('a swipe serves, and the next swipe plays the shot it draws', async ({
   };
   await swipe(0, -120);
   const served = await page.evaluate(() => {
-    globalThis.step(120);
-    return globalThis.app.session.game.lastHit;
+    const { game } = globalThis.app.session;
+    for (let i = 0; i < 180 && game.phase === 'ready'; i++)
+      globalThis.step(1, null, false);
+    return [game.phase, game.lastHit];
   });
-  expect(served).toBe(0);
+  expect(served).toEqual(['rally', 0]);
   // Run until the ball is on its way back to us and within reach, then swipe down for a drop.
   await page.evaluate(() => {
     const { game: g } = globalThis.app.session;

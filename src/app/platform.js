@@ -26,16 +26,36 @@ export const fullscreen = {
       document.fullscreenEnabled && document.documentElement.requestFullscreen
     );
   },
-  async toggle(landscape) {
+  async toggle() {
     try {
       if (document.fullscreenElement) await document.exitFullscreen();
-      else {
+      else
         await document.documentElement.requestFullscreen({
           navigationUI: 'hide',
         });
-        if (landscape) await globalThis.screen.orientation?.lock?.('landscape');
-      }
     } catch {}
+  },
+};
+/**
+ * Turning the picture without turning the phone. Android allows it in full screen.
+ * An iPhone leaves it to whoever is holding it, so there is no button there.
+ */
+export const turning = {
+  get can() {
+    return touchFirst() && fullscreen.can && !!screen.orientation?.lock;
+  },
+  async toggle() {
+    const way = innerWidth > innerHeight ? 'portrait' : 'landscape';
+    try {
+      if (!document.fullscreenElement)
+        await document.documentElement.requestFullscreen({
+          navigationUI: 'hide',
+        });
+      await screen.orientation.lock(way);
+      return true;
+    } catch {
+      return false;
+    }
   },
 };
 /**

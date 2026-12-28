@@ -681,7 +681,6 @@ export class SquashGame {
   replayPoint() {
     this.phase = 'point';
     this.clock = 0.5;
-    this.replaying = true;
     for (const p of this.players)
       Object.assign(p, {
         strike: null,
@@ -1164,7 +1163,6 @@ export class SquashGame {
         this.clock > this.pause &&
         (settled || this.clock > 4)
       ) {
-        this.replaying = false;
         this.prepareServe();
       }
       return;
@@ -1267,7 +1265,7 @@ export class SquashGame {
     if (p.human && able && !p.queue) this.drama = Math.max(this.drama, 0.16);
   }
   get pause() {
-    return this.solo ? 1.1 : this.replaying ? 1.5 : 2;
+    return this.solo ? 1.1 : 1.5;
   }
   connect(p) {
     const { shot } = p.strike;

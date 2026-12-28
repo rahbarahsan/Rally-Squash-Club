@@ -26,10 +26,20 @@ import { FORMATS } from '../core/engine.js';
 import { RIVALS, TIERS, goalsFor, rivalById } from '../core/rivals.js';
 import notices from '../../THIRD_PARTY_NOTICES.md';
 import { VENUES } from '../view/venues.js';
-import { ICONS, dots, fill, h, levelRow, squash, stepRow, svg } from './dom.js';
+import {
+  ICONS,
+  chipGrid,
+  dots,
+  fill,
+  h,
+  levelRow,
+  squash,
+  stepRow,
+  svg,
+} from './dom.js';
 import { swipeGlyph } from './hud.js';
 import { HALVES, KEYS, KEY_GROUPS, capsFor, keyName } from './keys.js';
-import { VERSION, fullscreen, playLink, share } from './platform.js';
+import { VERSION, fullscreen, playLink, share, turning } from './platform.js';
 
 const stars = (list) =>
   h(
@@ -227,13 +237,17 @@ export function home(app) {
         'div.purse',
         {},
         dots(save.data.dots),
+        turning.can
+          ? h(
+              'button.round',
+              { 'aria-label': 'Turn the picture', onclick: turning.toggle },
+              svg(ICONS.turn, 24),
+            )
+          : null,
         fullscreen.can
           ? h(
               'button.round',
-              {
-                'aria-label': 'Full screen',
-                onclick: () => fullscreen.toggle(true),
-              },
+              { 'aria-label': 'Full screen', onclick: fullscreen.toggle },
               svg(ICONS.full, 22),
             )
           : null,
@@ -446,46 +460,54 @@ const LEVELS = [
   [2, 'Toughest'],
 ];
 const lengthOptions = Object.entries(FORMATS).map(([k, f]) => [k, f.name]);
-const venueOptions = (save) =>
-  Object.keys(VENUES)
-    .filter((v) => save.venueOpen(v))
-    .map((v) => [v, VENUES[v].name]);
+const venueOptions = Object.entries(VENUES).map(([v, { name }]) => [v, name]);
+/** Every rival by level, easiest first. */
+const everyone = TIERS.map((t) => ({
+  name: t.level,
+  options: RIVALS.filter((r) => r.venue === t.venue).map((r) => [
+    r.id,
+    r.name.split(' ')[0],
+  ]),
+}));
 export function quick(app) {
   const { save } = app;
-  const people = RIVALS.filter((r) => save.unlocked(r.id));
-  const q = (app.quick ||= {
-    rival: people.at(-1).id,
-    venue: 'club',
-    format: 'short',
-    level: 0,
-  });
-  const face = () =>
+  const q = save.data.quick;
+  // Nobody asked for yet: somebody a new player can beat, but has to work for.
+  if (!RIVALS.some((r) => r.id === q.rival))
+    q.rival = RIVALS[Math.min(RIVALS.length - 1, Math.max(3, save.rank))].id;
+  if (!VENUES[q.venue]) q.venue = 'club';
+  if (!FORMATS[q.format]) q.format = 'short';
+  const face = () => {
+    save.write();
     app.curtainless(() => app.backdrop.dress(q.venue, rivalById(q.rival).look));
-  const tag = h('p.tag', {}, rivalById(q.rival).tag);
+  };
+  const tag = h('p.tag');
+  const describe = () => {
+    const r = rivalById(q.rival);
+    tag.replaceChildren(h('b', {}, r.name), ` ${r.tag}`);
+  };
+  describe();
   const el = h(
-    'main.set',
+    'main.set.pick',
     {},
     wall(
       'form',
       'Quick match',
       [
-        stepRow(
-          'Rival',
-          people.map((r) => [r.id, r.name]),
-          q.rival,
-          (v) => {
-            q.rival = v;
-            tag.textContent = rivalById(v).tag;
-            face();
-          },
-        ),
+        chipGrid('Rival', everyone, q.rival, (v) => {
+          q.rival = v;
+          describe();
+          face();
+        }),
         tag,
-        stepRow('Court', venueOptions(save), q.venue, (v) => {
+        stepRow('Court', venueOptions, q.venue, (v) => {
           q.venue = v;
           face();
         }),
-        stepRow('Length', lengthOptions, q.format, (v) => (q.format = v)),
-        stepRow('Difficulty', LEVELS, q.level, (v) => (q.level = v)),
+        stepRow('Length', lengthOptions, q.format, (v) => {
+          q.format = v;
+          save.write();
+        }),
       ],
       go('Play', () => app.startQuick(q)),
       app,
@@ -502,7 +524,6 @@ export function quick(app) {
 
 // ------------------------------------------------------------------------ two players
 export function versus(app) {
-  const { save } = app;
   const v = (app.versus ||= {
     venue: 'club',
     format: 'short',
@@ -573,12 +594,7 @@ export function versus(app) {
               { note: how(v.seats[1]) },
             ),
           ]),
-      stepRow(
-        'Court',
-        venueOptions(save),
-        v.venue,
-        (x) => ((v.venue = x), face()),
-      ),
+      stepRow('Court', venueOptions, v.venue, (x) => ((v.venue = x), face())),
       stepRow('Length', lengthOptions, v.format, (x) => (v.format = x)),
       stepRow(
         'Player two plays as',
@@ -1350,6 +1366,23 @@ export function settings(app, { from = 'home', over = false } = {}) {
             () => fullscreen.toggle(),
           )
         : null,
+      touch
+        ? h(
+            'p.aside',
+            {},
+            'The game turns with your phone. If it stays put, rotation is locked in your phone’s own settings.',
+          )
+        : null,
+      stepRow(
+        'Show frame rate',
+        [
+          [false, 'Off'],
+          [true, 'On'],
+        ],
+        s.pace,
+        set('pace'),
+        { note: 'Sixty frames a second is as smooth as it gets' },
+      ),
     ),
     over
       ? null

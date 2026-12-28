@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.1.0
+
+- Quick match offers every rival and every court from the start, sorted by level.
+- Rallies move at a livelier pace, above all against the early rivals. Replays are shorter, and a tap between points hurries things along.
+- A phone that cannot keep up gets a lighter picture before the first serve instead of a slow match, and the game remembers what suits it.
+- Turning a phone in the middle of a rally is instant. On Android there is a button for it.
+- Settings can show the frame rate.
+- Every push to `main` goes live once the checks pass.
+
 ## 4.0.0 - 2026-12-27
 
 A new game, rebuilt from the ground up. The previous version is in the history before this one.

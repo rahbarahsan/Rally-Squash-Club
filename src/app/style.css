@@ -520,6 +520,39 @@ ul {
 .step.level {
   grid-template-columns: 1fr auto;
 }
+/* everybody you can play, easiest at the top */
+.chips {
+  display: grid;
+  grid-template-columns: auto repeat(3, minmax(0, 1fr));
+  align-items: center;
+  gap: 5px;
+}
+.chips span {
+  padding-right: 8px;
+  font-size: 0.82em;
+  line-height: 1.1;
+  opacity: 0.8;
+}
+.chips button {
+  min-height: 40px;
+  padding: 4px 2px;
+  background: rgba(16, 48, 43, 0.08);
+  font: 700 0.94em / 1 var(--display);
+  overflow: hidden;
+}
+.chips button:hover {
+  background: rgba(16, 48, 43, 0.17);
+}
+.chips button[aria-checked='true'] {
+  background: var(--ink);
+  color: var(--lime);
+}
+.aside {
+  padding: 12px 0;
+  font-size: 0.9em;
+  opacity: 0.8;
+  border-bottom: 1.5px solid rgba(16, 48, 43, 0.16);
+}
 .balls {
   display: flex;
 }
@@ -692,7 +725,8 @@ pre {
   margin-top: 8px;
 }
 .form .tag {
-  margin: 8px 0 14px;
+  margin: 10px 0 4px;
+  font-weight: 500;
 }
 .card .where {
   opacity: 0.75;
@@ -1499,6 +1533,17 @@ pre {
   font-stretch: 126%;
   text-shadow: 0 1px 8px #000;
 }
+.hud[data-layout='replay']::before {
+  content: 'Press to skip';
+  position: absolute;
+  top: calc(20px + var(--safe-t));
+  right: calc(20px + var(--safe-r));
+  font-size: 0.82em;
+  text-shadow: 0 1px 8px #000;
+}
+.hud[data-layout='replay'][data-device='touch']::before {
+  content: 'Tap to skip';
+}
 .walkon {
   position: absolute;
   inset: 0;
@@ -1558,6 +1603,32 @@ pre {
   position: absolute;
   right: calc(20px + var(--safe-r));
   top: calc(20px + var(--safe-t));
+}
+.walkon .turn {
+  position: absolute;
+  left: 50%;
+  bottom: calc(26px + var(--safe-b));
+  transform: translateX(-50%);
+  width: max-content;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 16px 9px 12px;
+  background: rgba(11, 31, 29, 0.78);
+  color: var(--dot);
+  text-shadow: none;
+}
+.pace {
+  position: fixed;
+  right: calc(6px + var(--safe-r));
+  bottom: calc(4px + var(--safe-b));
+  z-index: 40;
+  padding: 3px 9px;
+  background: rgba(11, 31, 29, 0.78);
+  font-size: 12px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
 }
 .curtain {
   position: fixed;
@@ -1626,6 +1697,20 @@ pre {
   .set.result > .wall,
   .set.pause > .wall {
     max-height: 78%;
+  }
+  .set.pick > .wall {
+    max-height: 73%;
+  }
+  .set.pick h1 {
+    font-size: clamp(26px, 2em, 48px);
+  }
+  /* The name goes on two lines, which leaves room for the purse and its buttons. */
+  .home .mark {
+    display: grid;
+    gap: 3px;
+  }
+  .home .purse {
+    gap: 10px;
   }
   .set .tin {
     padding-bottom: var(--safe-b);
@@ -1752,6 +1837,9 @@ pre {
   }
   .step {
     min-height: 46px;
+  }
+  .chips button {
+    min-height: 34px;
   }
   .card {
     padding-top: 22px;

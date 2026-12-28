@@ -11,6 +11,8 @@ export const FRAME = [
   [-3.26, 0, 9.78],
   [3.26, 0, 9.78],
 ].map((p) => new THREE.Vector3(...p));
+/** Half the widest lens used on people, as a slope. */
+const WIDEST = 0.62;
 const v = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -245,7 +247,11 @@ export class CameraRig {
     const wide = ((f.right - f.left) / H) * away;
     const tall = ((f.bottom - f.top) / H) * away;
     // Two metres and a bit from shoe to hair, and room for the elbows.
-    const half = Math.max(1.16 / tall, 0.74 / wide);
+    let half = Math.max(1.16 / tall, 0.74 / wide);
+    // Step back from a small space rather than stretch faces with a wider lens.
+    const back = Math.max(1, half / WIDEST);
+    away *= back;
+    half /= back;
     return {
       pos: new THREE.Vector3(
         w.x + Math.sin(angle) * away,
@@ -253,7 +259,7 @@ export class CameraRig {
         w.z + Math.cos(angle) * away,
       ),
       look: new THREE.Vector3(w.x, 0.95, w.z),
-      fov: clamp((Math.atan(half) * 360) / Math.PI, 20, 74),
+      fov: Math.max(20, (Math.atan(half) * 360) / Math.PI),
       sx: 1 - (f.left + f.right) / W,
       sy: (f.top + f.bottom) / H - 1,
     };
@@ -301,7 +307,7 @@ export class CameraRig {
         const z = (P[0].z + P[1].z) / 2;
         const k = 1 - 0.05 * smooth(t / 2.6);
         return {
-          pos: V3(mid + drift, 1.42, z + (portrait ? 5.6 : 4.9) * k),
+          pos: V3(mid + drift, 1.42, z + (portrait ? 6 : 4.9) * k),
           look: V3(mid, portrait ? 0.9 : 0.98, z),
           fov: portrait ? 43 : 33,
           sx: 0,

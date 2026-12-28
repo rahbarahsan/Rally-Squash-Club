@@ -1,17 +1,17 @@
-name: Check game and optionally publish Pages
+name: Check and publish
 
+# A push to main is checked and then goes live. A pull request is only checked.
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
-    inputs:
-      publish_pages:
-        description: 'Publish the game on GitHub Pages, where anyone can play it (turn Pages on first)'
-        type: boolean
-        required: false
-        default: false
+
+# When pushes follow each other quickly, only the newest is worth finishing.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -34,17 +34,13 @@ jobs:
       - run: npm run test:browser
 
   deploy:
-    # Publishing is an explicit opt-in, never a side effect of a push.
-    if: github.event_name == 'workflow_dispatch' && inputs.publish_pages == true && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: check
     runs-on: ubuntu-latest
     permissions:
       contents: read
       pages: write
       id-token: write
-    concurrency:
-      group: github-pages
-      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

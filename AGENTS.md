@@ -7,6 +7,6 @@
 - Run npm run lint, npm run format:check, npm test, and npm run build before committing.
 - Keep simulation independent of the browser. Add meaningful regression tests for gameplay changes.
 - Changes to how players move must be looked at, not just tested: use tools/film.mjs and tools/motion.mjs.
-- Keep the hosted Site invitation-only. GitHub Pages publishing is manual.
-- Commit only when the user explicitly asks. Show the commit summary and wait for the user's publication decision before pushing or deploying.
+- Every push to main goes live for players once the checks pass. Unfinished work stays on a branch.
+- Commit only when the owner asks. Show the commit summary and wait for the owner's decision before pushing to main.
 - Keep commercial research and docs/future-plan.md out of commits. Both are ignored.

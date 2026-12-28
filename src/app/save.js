@@ -30,6 +30,7 @@ export const DEFAULTS = {
     quality: 'auto',
     shake: true,
     bigText: false,
+    pace: false,
     ball: 'auto',
     master: 0.9,
     effects: 1,
@@ -60,6 +61,10 @@ export const DEFAULTS = {
     minutes: 0,
   },
   achievements: {},
+  /** The last quick match asked for, to offer again. */
+  quick: { rival: null, venue: 'club', format: 'short' },
+  /** Where the picture settled on this device: see view/governor.js. */
+  picture: { from: null, at: 0 },
 };
 const plain = (v) => v && typeof v === 'object' && !Array.isArray(v);
 /** Fill gaps in an older or damaged save without losing what is there. */
@@ -130,10 +135,6 @@ export class Save {
   unlocked(id) {
     const at = RIVALS.findIndex((r) => r.id === id);
     return at <= 0 || this.beaten(RIVALS[at - 1].id);
-  }
-  venueOpen(venue) {
-    const first = RIVALS.find((r) => r.venue === venue);
-    return venue === 'club' || this.unlocked(first.id);
   }
   get rank() {
     return RIVALS.filter((r) => this.beaten(r.id)).length;

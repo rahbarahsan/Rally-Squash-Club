@@ -32,8 +32,10 @@ export class Backdrop {
   show(kind, { cut = false } = {}) {
     const p = this.game.players[0];
     if (this.kind !== kind || cut) {
+      // Upright phones leave little room, so the camera needs a longer run-up there.
+      const z = innerHeight > innerWidth ? 7.4 : 4.6;
       if (kind === 'portrait')
-        Object.assign(p, { x: 0, z: 4.6, vx: 0, vz: 0, facing: 0, calm: true });
+        Object.assign(p, { x: 0, z, vx: 0, vz: 0, facing: 0, calm: true });
       for (const a of this.stage.people) a.pose.feet = null;
       this.game.ball.x = 0;
     }

@@ -2,7 +2,8 @@
 import { SquashGame } from '../core/engine.js';
 import { goalsFor } from '../core/rivals.js';
 import { VENUES } from '../view/venues.js';
-import { h } from './dom.js';
+import { ICONS, h, svg } from './dom.js';
+import { phone } from './platform.js';
 import { Play } from './play.js';
 
 /** First line when a ball looks lost; the second lands on it if it comes back. */
@@ -25,6 +26,9 @@ const SHOT_NAMES = {
   boast: 'boast',
   serve: 'serve',
 };
+
+/** How much faster things go when somebody taps between points. */
+const BRISK = 2.6;
 
 export class MatchSession extends Play {
   /**
@@ -111,11 +115,22 @@ export class MatchSession extends Play {
         {},
         app.device === 'touch' ? 'Tap to skip' : 'Press to skip',
       ),
+      // Few people think to try it, and the court is far bigger that way round.
+      this.hints && phone() && innerHeight > innerWidth
+        ? h(
+            'p.turn',
+            {},
+            svg(ICONS.turn, 26),
+            'Turn your phone for a wider court',
+          )
+        : null,
     );
     app.layer.append(this.card);
     this.card.addEventListener('pointerdown', () => this.hurry());
     const seen = app.seenVenues.has(setup.venue);
     app.seenVenues.add(setup.venue);
+    // Nobody is playing yet, so this is the time to find out what the device can draw.
+    this.later(0.4, () => app.governor.probe());
     if (seen || this.reduced) this.duel();
     else {
       stage.rig.set('intro', { cut: true });
@@ -136,9 +151,10 @@ export class MatchSession extends Play {
   duel() {
     this.card?.classList.add('names');
     // Line them up for the picture; the first serve puts them back in place.
+    const apart = innerHeight > innerWidth ? 0.56 : 0.72;
     this.game.players.forEach((p, i) =>
       Object.assign(p, {
-        x: i ? 0.72 : -0.72,
+        x: i ? apart : -apart,
         z: 5.4,
         vx: 0,
         vz: 0,
@@ -411,14 +427,22 @@ export class MatchSession extends Play {
     hud.announce(`${g.score[0]}–${g.score[1]}`, why, {
       tone: this.versus ? '' : mine ? 'good' : 'bad',
     });
+    if (this.hints && r.points[0] + r.points[1] === 2)
+      this.later(0.6, () =>
+        hud.showHint(
+          this.app.device === 'touch'
+            ? 'Tap to play on sooner'
+            : 'Press any key to play on sooner',
+        ),
+      );
     const worthy =
       e.kind === 'winner' &&
-      (e.shot?.grade === 'dive' || this.dived || e.rally >= 14 || this.nicked);
+      (e.shot?.grade === 'dive' || this.dived || e.rally >= 20 || this.nicked);
     this.dived = this.nicked = false;
     if (worthy && this.settings.replays && !this.reduced)
       this.later(1.1, () => {
         hud.hush();
-        this.startReplay(2.6, () => {});
+        this.startReplay(2.1, () => {});
       });
   }
   finish(e, why) {
@@ -486,14 +510,22 @@ export class MatchSession extends Play {
     this.clock = (this.clock || 0) + dt;
     const g = this.game;
     if (g.phase === 'rally' && g.players[0].dive) this.divedBy = 0;
-    // Nothing is asked of the player between points: a tap hurries it along.
   }
+  tick(dt, t) {
+    super.tick(this.brisk ? dt * BRISK : dt, t);
+    if (this.game.phase !== 'point') this.brisk = false;
+  }
+  /** Nothing is asked of the player between points, so a tap hurries everybody along. */
   skip() {
     if (this.card) {
       this.hurry();
       return true;
     }
-    return super.skip();
+    if (super.skip()) return true;
+    // The swipe that lost the point is not a wish to get on with it.
+    if (this.game.phase !== 'point' || this.game.clock < 0.6) return false;
+    this.brisk = true;
+    return true;
   }
   close() {
     this.card?.remove();

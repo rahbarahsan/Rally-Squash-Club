@@ -157,6 +157,34 @@ test('stronger rivals beat weaker ones', () => {
   assert.ok(wins >= 11, `won only ${wins} of 12`);
 });
 
+test('no rival is so gentle that a rally drags', () => {
+  for (const rival of RIVALS) {
+    const tempo = rivalTempo(rival);
+    const game = make({
+      attrs: [attributes(0.4), rivalAttributes(rival)],
+      format: FORMATS.short,
+      tempo,
+    });
+    // Real seconds, as somebody watching would count them.
+    const gaps = [];
+    let last = 0;
+    for (let t = 0; t < 240 && game.phase !== 'over'; t += STEP) {
+      game.update(STEP);
+      for (const e of game.drainEvents()) {
+        if (e.type !== 'hit') continue;
+        if (!e.serve) gaps.push(t - last);
+        last = t;
+      }
+    }
+    const typical = gaps.sort((a, b) => a - b)[gaps.length >> 1];
+    assert.ok(
+      typical < 2,
+      `${rival.id}: ${typical.toFixed(2)} s between shots`,
+    );
+    assert.ok(typical > 0.7, `${rival.id}: ${typical.toFixed(2)} s is a blur`);
+  }
+});
+
 test('a swipe out of turn is refused and one in turn is played', () => {
   const game = rally({
     humans: [true, false],

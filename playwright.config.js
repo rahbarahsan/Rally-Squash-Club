@@ -42,7 +42,7 @@ export default defineConfig({
     {
       name: 'phone-sideways',
       // Only what turning the phone can change; the rest is covered above.
-      grep: /fits the window|share a screen/,
+      grep: /fits the window|share a screen|turning the phone/,
       use: {
         viewport: { width: 844, height: 390 },
         isMobile: true,

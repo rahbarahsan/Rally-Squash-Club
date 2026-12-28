@@ -44,6 +44,7 @@ export const ICONS = {
   left: '<path d="M14.5 6l-6 6 6 6"/>',
   right: '<path d="M9.5 6l6 6-6 6"/>',
   full: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
+  turn: '<rect x="4" y="3" width="8" height="14" rx="1.6"/><path d="M16 7.5a5 5 0 014 5V20h-9"/><path d="M13.5 17.5L11 20l2.5 2.5"/>',
 };
 export const dots = (n) =>
   h(
@@ -178,6 +179,41 @@ export function stepRow(label, options, value, set, { note } = {}) {
     }
   });
   return row;
+}
+/**
+ * One choice out of many with all of them in view. `rows` is [{ name, options }], where
+ * options are [value, text] pairs.
+ */
+export function chipGrid(label, rows, value, set) {
+  const chips = new Map();
+  const pick = (v) => {
+    chips.forEach((b, k) => b.setAttribute('aria-checked', k === v));
+  };
+  const el = h(
+    'div.chips',
+    { role: 'radiogroup', 'aria-label': label },
+    rows.map(({ name, options }) => [
+      h('span', {}, name),
+      options.map(([v, text]) => {
+        const b = h(
+          'button',
+          {
+            role: 'radio',
+            onclick: () => {
+              pick(v);
+              squash(b, 125);
+              set(v);
+            },
+          },
+          text,
+        );
+        chips.set(v, b);
+        return b;
+      }),
+    ]),
+  );
+  pick(value);
+  return el;
 }
 /** A level from 0 to 1 in ten steps, drawn as ten balls. */
 export function levelRow(label, value, set) {

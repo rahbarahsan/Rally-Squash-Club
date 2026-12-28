@@ -52,6 +52,14 @@ npm run motion                                               # what jerks, and w
 
 Touch, mouse, keys and sticks all end up as the same gesture. `keys.js` holds the default keys, the two halves of a shared keyboard, and `howTo(shot, hands)`, which describes a shot in the words of whatever is in the player's hands. Hints should always go through it.
 
+### Keeping up to speed (`view/governor.js`)
+
+A slow phone must never mean a slow match. `Governor` holds a ladder of pictures, from the best quality to the lightest, and is told two things: how far apart frames arrive, and, when asked, what a frame really costs. It times a few frames during every walk-on, before anybody is playing, and again whenever frames arrive late. If a frame is cheap but still late, something else is to blame, such as a battery saver, and the picture is left alone. The step that suited a device is kept in the save.
+
+It is plain arithmetic, so `tests/governor.test.mjs` runs it on pretend phones. On a real one, **Settings → Picture → Show frame rate** prints the frame rate, the quality and how sharp it is drawing.
+
+The match itself runs at `rivalTempo` (`core/rivals.js`). Change it with care: rallies should have a shot every one to two seconds, and there is a test for that.
+
 ### Bodies
 
 `public/models/athletes.bin` holds 29 people built from the MakeHuman base mesh, which is in the public domain. To rebuild them, clone https://github.com/makehumancommunity/makehuman, then:
@@ -83,4 +91,4 @@ Tests render in software. Their speed says nothing about a real graphics card.
 
 Run `npm run validate` and read the diff. Commit only when the owner asks, under the configured human identity and no other, show the summary, and wait for a decision before pushing or deploying. Keep commercial research in the ignored `artifacts/` folder.
 
-GitHub Pages is a manual opt-in; see the README. An older version is still hosted elsewhere by invitation and is not updated from here.
+A push to `main` goes live on GitHub Pages once the checks pass; see the README. An older version is still hosted elsewhere by invitation and is not updated from here.

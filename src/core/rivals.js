@@ -900,13 +900,13 @@ export const RIVALS = [
   },
 ];
 export const TIERS = [
-  { venue: 'cellar', name: 'Division Four' },
-  { venue: 'riverside', name: 'District League' },
-  { venue: 'club', name: 'The Club Ladder' },
-  { venue: 'station', name: 'Terminus Open' },
-  { venue: 'desert', name: 'Desert Classic' },
-  { venue: 'rooftop', name: 'Neon Nights' },
-  { venue: 'arena', name: 'World Final' },
+  { venue: 'cellar', name: 'Division Four', level: 'Beginner' },
+  { venue: 'riverside', name: 'District League', level: 'Improver' },
+  { venue: 'club', name: 'The Club Ladder', level: 'Club player' },
+  { venue: 'station', name: 'Terminus Open', level: 'Team player' },
+  { venue: 'desert', name: 'Desert Classic', level: 'Champion' },
+  { venue: 'rooftop', name: 'Neon Nights', level: 'Professional' },
+  { venue: 'arena', name: 'World Final', level: 'World class' },
 ];
 for (const r of RIVALS) r.look.person = r.id;
 export const rivalById = (id) => RIVALS.find((r) => r.id === id) || RIVALS[0];
@@ -917,8 +917,8 @@ export const rivalAttributes = (rival, offset = 0) => {
   if (offset && edge.speed) edge.speed += offset * 1.4;
   return { ...base, ...edge, style: { ...base.style, ...edge.style } };
 };
-/** Game speed rises with the level, so early rallies leave time to think. */
-export const rivalTempo = (rival) => 0.8 + rival.skill * 0.24;
+/** Early rivals play a touch slower, but never so slow that it feels like wading. */
+export const rivalTempo = (rival) => 0.93 + rival.skill * 0.12;
 
 export const GOALS = {
   win: () => ({ text: 'Win the match', met: (r) => r.won }),

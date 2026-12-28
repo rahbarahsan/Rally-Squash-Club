@@ -7,6 +7,7 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { clamp, lerp } from '../core/court.js';
 import { Athlete, loadRoster } from './athlete.js';
+import { SHARP } from './governor.js';
 import { CameraRig } from './camera-rig.js';
 import { CourtView } from './court-view.js';
 import { loadCrowd } from './crowd.js';
@@ -17,7 +18,7 @@ import { Venue, VENUES } from './venues.js';
 
 export const QUALITY = {
   low: {
-    ratio: 1,
+    ratio: SHARP.low,
     shadow: 0,
     crowd: 0.35,
     mirror: 0,
@@ -25,14 +26,21 @@ export const QUALITY = {
     hair: 0.55,
   },
   medium: {
-    ratio: 1.5,
+    ratio: SHARP.medium,
     shadow: 1024,
     crowd: 0.8,
     mirror: 0.35,
     bloom: false,
     hair: 0.8,
   },
-  high: { ratio: 2, shadow: 2048, crowd: 1, mirror: 0.5, bloom: true, hair: 1 },
+  high: {
+    ratio: SHARP.high,
+    shadow: 2048,
+    crowd: 1,
+    mirror: 0.5,
+    bloom: true,
+    hair: 1,
+  },
 };
 // Along a silhouette the shading maths can blow up for a single pixel. Cap it, or the
 // player is outlined in sparks.
@@ -135,12 +143,16 @@ export class Stage {
     this.fx.add(this.preview.mesh);
     this.buildMarkers();
     this.excitement = 0;
-    this.slowest = [];
     this.scale = 1;
     this.setQuality(quality);
     this.setVenue('club');
     this.resize();
-    this.observer = new ResizeObserver(() => this.resize());
+    /** Called when the space for the court has changed, once it really has. */
+    this.onresize = null;
+    this.observer = new ResizeObserver(() => {
+      this.resize();
+      this.onresize?.();
+    });
     this.observer.observe(container);
   }
   mirrored(object) {
@@ -452,22 +464,18 @@ export class Stage {
       this.composer.setSize(this.width, this.height);
     }
   }
-  /** Ease the resolution down on slow machines, and back up when there is room. */
-  adapt(ms) {
-    if (this.lockScale || document.hidden) return;
-    this.slowest.push(ms);
-    if (this.slowest.length < 90) return;
-    const sorted = this.slowest.sort((a, b) => a - b);
-    const typical = sorted[60];
-    this.slowest = [];
-    let next = this.scale;
-    if (typical > 21) next = Math.max(0.5, this.scale * 0.86);
-    else if (typical < 12 && this.scale < 1)
-      next = Math.min(1, this.scale * 1.08);
-    if (Math.abs(next - this.scale) > 0.01) {
-      this.scale = next;
-      this.resize();
-    }
+  /** Draw fewer pixels, or more, without touching anything else. */
+  setScale(scale) {
+    if (Math.abs(scale - this.scale) < 0.005) return;
+    this.scale = scale;
+    this.resize();
+  }
+  /** Wait until the picture has really been drawn, and say when that was. */
+  finish() {
+    const gl = this.renderer.getContext();
+    this.pixel ||= new Uint8Array(4);
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, this.pixel);
+    return performance.now();
   }
   // ------------------------------------------------------------- match events
   impact(e) {

@@ -313,7 +313,7 @@ export class Play {
   }
   playBack(dt) {
     const r = this.replay;
-    r.clock += dt * 0.5;
+    r.clock += dt * 0.6;
     let step = 0;
     while (r.at < r.reel.length - 1 && r.clock >= r.reel[r.at].dt) {
       r.clock -= r.reel[r.at].dt;
@@ -344,7 +344,7 @@ export class Play {
     };
     this.stage.render({ ...f, players, ball }, dt, {
       bare: true,
-      slow: step ? step / dt : 0.5,
+      slow: step ? step / dt : 0.6,
     });
     this.hud.paint();
     if (r.at >= r.reel.length - 1) this.endReplay();

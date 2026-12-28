@@ -52,7 +52,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and the [development guide](docs/developm
 
 ## Publishing
 
-The [GitHub Actions workflow](.github/workflows/pages.yml) checks every push to `main` and every pull request. It does not publish anything by itself. To put the game on GitHub Pages, enable **Settings → Pages → Source → GitHub Actions**, then run the workflow from the **Actions** tab on `main` with **publish_pages** ticked. That copy is public.
+Every push to `main` goes live on GitHub Pages once the [checks](.github/workflows/pages.yml) pass, usually within ten minutes. If a check fails, nothing changes for players. Keep unfinished work on a branch and merge it when it is ready.
 
 People who have played before keep a copy on their device. After you publish a new version, their game fetches it quietly and shows it the next time they open it.
 
