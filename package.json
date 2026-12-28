@@ -6,8 +6,9 @@
   "author": "rahbarahsan",
   "type": "module",
   "scripts": {
-    "dev": "node scripts/serve.mjs",
+    "dev": "node scripts/dev.mjs",
     "build": "node scripts/build.mjs",
+    "preview": "node scripts/serve.mjs",
     "build:single": "node scripts/build.mjs --single --out dist-single",
     "test": "node --test tests/*.test.mjs",
     "test:browser": "node scripts/build.mjs --test --out dist-test && playwright test",

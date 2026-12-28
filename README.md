@@ -30,22 +30,26 @@ Node.js 24 is needed.
 
 ```sh
 npm ci
-npm run build
 npm run dev        # http://127.0.0.1:8000
 ```
 
-The built game in `dist/` is static. It has no server, no accounts, no adverts and no network calls after loading; progress is kept in the browser. It needs WebGL 2.
+That is the game while you work on it: saving a file refreshes the page.
 
-| Command                | What it makes                                            |
-| ---------------------- | -------------------------------------------------------- |
-| `npm run build`        | The full game in `dist/`                                 |
-| `npm run build:single` | The whole game as one HTML file in `dist-single/`        |
-| `npm run validate`     | Lint, formatting, simulation tests, build, browser tests |
+| Command                | What it does                                               |
+| ---------------------- | ---------------------------------------------------------- |
+| `npm run build`        | Makes the finished game in `dist/`                         |
+| `npm run preview`      | Shows the finished game at http://127.0.0.1:8080           |
+| `npm run build:single` | Makes the whole game as one HTML file in `dist-single/`    |
+| `npm run validate`     | Lint, formatting, simulation tests, a build, browser tests |
+
+The finished game is static files. It has no server, no accounts, no adverts and no network calls after loading; progress is kept in the browser, and once opened it also plays without a connection. It needs WebGL 2.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) and the [development guide](docs/development.md) for how it is put together, and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the work of others that it builds on.
 
 ## Publishing
 
 The [GitHub Actions workflow](.github/workflows/pages.yml) checks every push to `main` and every pull request. It does not publish anything by itself. To put the game on GitHub Pages, enable **Settings → Pages → Source → GitHub Actions**, then run the workflow from the **Actions** tab on `main` with **publish_pages** ticked. That copy is public.
+
+People who have played before keep a copy on their device. After you publish a new version, their game fetches it quietly and shows it the next time they open it.
 
 For a site that hosts games, zip the contents of `dist/`: `index.html` is at the top level, as they ask for.

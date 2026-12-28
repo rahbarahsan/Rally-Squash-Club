@@ -1,6 +1,6 @@
 # Contributing
 
-Use Node.js 24 and npm. Run `npm ci`, `npm run build`, then `npm run dev` and open http://127.0.0.1:8000.
+Use Node.js 24 and npm. Run `npm ci`, then `npm run dev` and open http://127.0.0.1:8000. The page refreshes when you save.
 
 Edit code in `src/` and the page shell and assets in `public/`. Everything in `dist*/` is generated: never edit it by hand.
 

@@ -8,6 +8,8 @@ src/view   three.js: courts, athletes, camera, effects.
 src/app    screens, input, sound, saving, and the sessions that join core to view.
 ```
 
+`npm run dev` serves the game from memory and refreshes the page when a file in `src/` is saved. In the browser's console, `app` is the running game: `app.session.game` is the match, `app.save.data` is the save. Nothing is written to disk and nothing is kept offline, so what you see is always the latest.
+
 `src/core` never imports from the other two, and lint gives it no browser globals. Everything in it can run in Node, which is how the tests and the balance report work.
 
 ### The match (`core/engine.js`)

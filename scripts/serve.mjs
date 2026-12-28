@@ -1,10 +1,10 @@
-// A tiny static server for the built game: npm run dev [folder] [port]
+// A tiny static server for a finished build: npm run preview [folder] [port]
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
 
 const root = resolve(process.argv[2] || 'dist');
-const port = Number(process.argv[3]) || 8000;
+const port = Number(process.argv[3]) || 8080;
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',

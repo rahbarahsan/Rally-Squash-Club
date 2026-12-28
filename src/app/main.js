@@ -26,7 +26,7 @@ import { Controls } from './input.js';
 import { Hud } from './hud.js';
 import { MatchSession } from './match.js';
 import { HALVES, howTo, keyName } from './keys.js';
-import { phone, touchFirst } from './platform.js';
+import { keepOffline, phone, touchFirst } from './platform.js';
 import { Save } from './save.js';
 import * as screens from './screens.js';
 import { DrillSession, LessonSession, WallSession } from './training.js';
@@ -53,10 +53,13 @@ class App {
     const court = h('div.court');
     this.root.append(court);
     try {
+      // The words can appear in any font, so a missing one never keeps the door shut.
+      const font = (style) =>
+        document.fonts.load(style, 'Rally').catch(() => {});
       await Promise.all([
         Stage.load(),
-        document.fonts.load('800 40px "Anybody Variable"'),
-        document.fonts.load('500 16px "Instrument Sans Variable"'),
+        font('800 40px "Anybody Variable"'),
+        font('500 16px "Instrument Sans Variable"'),
       ]);
       this.stage = new Stage(court, { quality: this.pickQuality() });
     } catch (e) {
@@ -140,6 +143,7 @@ class App {
     // First frames compile shaders behind the curtain.
     await new Promise((r) => setTimeout(r, 350));
     this.ready(say);
+    keepOffline();
   }
   /** Sound needs a first press, so the title waits for one. */
   ready(say) {

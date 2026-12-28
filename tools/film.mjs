@@ -56,6 +56,7 @@ try {
   const wide = o.view === 'game';
   const page = await browser.newPage({
     bypassCSP: true,
+    serviceWorkers: 'block',
     viewport: wide
       ? { width: 1280, height: 720 }
       : { width: o.tile, height: Math.round(o.tile * 1.15) },

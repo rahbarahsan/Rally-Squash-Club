@@ -11,18 +11,14 @@ import {
   rm,
   writeFile,
 } from 'node:fs/promises';
-import { dirname, relative, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { relative, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import { build } from 'esbuild';
+import { bundle, root } from './bundle.mjs';
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const flag = (name) => process.argv.includes(`--${name}`);
 const value = (name) => process.argv[process.argv.indexOf(`--${name}`) + 1];
 const output = resolve(root, flag('out') ? value('out') : 'dist');
-const { version } = JSON.parse(
-  await readFile(resolve(root, 'package.json'), 'utf8'),
-);
 const single = flag('single');
 
 if (relative(root, output).startsWith('..') || output === root)
@@ -51,21 +47,19 @@ const latinOnly = {
     });
   },
 };
-const result = await build({
-  entryPoints: [resolve(root, 'src/app/main.js')],
-  bundle: true,
-  minify: true,
-  format: 'iife',
-  target: ['chrome109', 'safari16.4', 'firefox115'],
+const options = bundle({
   outfile: resolve(output, 'app.js'),
-  assetNames: 'fonts/[name]',
-  loader: { '.woff2': single ? 'dataurl' : 'file', '.md': 'text' },
-  plugins: single ? [latinOnly] : [],
-  define: {
-    __TEST__: String(flag('test')),
-    __LINK__: JSON.stringify(flag('link') ? value('link') : ''),
-    __VERSION__: JSON.stringify(version),
-  },
+  test: flag('test'),
+  link: flag('link') ? value('link') : '',
+  offline: !single,
+});
+if (single) {
+  options.loader['.woff2'] = 'dataurl';
+  options.plugins = [latinOnly];
+}
+const result = await build({
+  ...options,
+  minify: true,
   legalComments: 'eof',
   write: !single,
   metafile: true,
@@ -111,7 +105,9 @@ ${boot}
     resolve(root, 'THIRD_PARTY_NOTICES.md'),
     resolve(output, 'THIRD_PARTY_NOTICES.md'),
   );
-  // A small service worker lets the web version install and play offline.
+  // A small service worker keeps a copy on the device, so the game opens without
+  // a connection. A new release waits until the old one is closed, so that no
+  // page ever loads half of each.
   const files = [];
   const walk = async (dir) => {
     for (const e of await readdir(dir, { withFileTypes: true })) {
@@ -127,10 +123,34 @@ ${boot}
   const id = hash.digest('hex').slice(0, 12);
   await writeFile(
     resolve(output, 'sw.js'),
-    `const CACHE='rally-${id}';const FILES=${JSON.stringify(['./', ...files.filter((f) => !/vietnamese|extra|\.md$/.test(f))])};
-self.addEventListener('install',(e)=>e.waitUntil(caches.open(CACHE).then((c)=>c.addAll(FILES)).then(()=>self.skipWaiting())));
-self.addEventListener('activate',(e)=>e.waitUntil(caches.keys().then((k)=>Promise.all(k.filter((n)=>n.startsWith('rally-')&&n!==CACHE).map((n)=>caches.delete(n)))).then(()=>self.clients.claim())));
-self.addEventListener('fetch',(e)=>{if(e.request.method==='GET'&&new URL(e.request.url).origin===location.origin)e.respondWith(caches.match(e.request,{ignoreSearch:true}).then((r)=>r||fetch(e.request)));});
+    `const CACHE = 'rally-${id}';
+const FILES = ${JSON.stringify(['./', ...files.filter((f) => !f.endsWith('.md'))])};
+addEventListener('install', (e) =>
+  e.waitUntil(
+    caches.open(CACHE).then((c) =>
+      c.addAll(FILES.map((f) => new Request(f, { cache: 'no-cache' }))),
+    ),
+  ),
+);
+addEventListener('activate', (e) =>
+  e.waitUntil(
+    caches
+      .keys()
+      .then((all) => all.filter((n) => n.startsWith('rally-') && n !== CACHE))
+      .then((old) => Promise.all(old.map((n) => caches.delete(n))))
+      .then(() => clients.claim()),
+  ),
+);
+addEventListener('fetch', (e) => {
+  if (e.request.method !== 'GET') return;
+  if (new URL(e.request.url).origin !== location.origin) return;
+  e.respondWith(
+    caches
+      .open(CACHE)
+      .then((c) => c.match(e.request, { ignoreSearch: true }))
+      .then((kept) => kept || fetch(e.request)),
+  );
+});
 `,
   );
   const size = Object.values(result.metafile.outputs).reduce(

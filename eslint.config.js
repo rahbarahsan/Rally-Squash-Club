@@ -24,6 +24,7 @@ export default [
       globals: {
         ...globals.browser,
         __LINK__: 'readonly',
+        __OFFLINE__: 'readonly',
         __TEST__: 'readonly',
         __VERSION__: 'readonly',
       },

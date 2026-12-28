@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       publish_pages:
-        description: 'Publish a separate GitHub Pages copy (requires Pages setup; no Sites access controls)'
+        description: 'Publish the game on GitHub Pages, where anyone can play it (turn Pages on first)'
         type: boolean
         required: false
         default: false

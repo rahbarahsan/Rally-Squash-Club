@@ -38,6 +38,17 @@ export const fullscreen = {
     } catch {}
   },
 };
+/**
+ * Keeps a copy on the device, so the game opens without a connection. A newer
+ * release is fetched quietly and takes over the next time the game is opened.
+ */
+export async function keepOffline() {
+  if (typeof __OFFLINE__ === 'undefined' || !__OFFLINE__) return;
+  try {
+    const copy = await navigator.serviceWorker?.register('sw.js');
+    if (copy?.active) await copy.update();
+  } catch {}
+}
 export function buzz(ms) {
   try {
     navigator.vibrate?.(ms);
