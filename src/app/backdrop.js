@@ -59,8 +59,7 @@ export class Backdrop {
           x: (dx / d) * Math.min(1, d * 1.6),
           z: (dz / d) * Math.min(1, d * 1.6),
         });
-      p.calm = false;
-    } else p.calm = true;
+    }
     // The ball is out of sight, but it is what the eyes follow.
     const face =
       this.kind === 'portrait'
@@ -70,7 +69,8 @@ export class Backdrop {
     p.stamina = 1;
     g.update(dt, [input, {}]);
     g.drainEvents();
-    if (this.kind === 'portrait') p.facing *= Math.exp(-dt * 6);
+    p.calm = this.kind !== 'plan';
+    if (p.calm) p.facing *= Math.exp(-dt * 6);
     Object.assign(g.ball, face);
     g.noBall = true;
     this.stage.render(g, dt, { bare: true });

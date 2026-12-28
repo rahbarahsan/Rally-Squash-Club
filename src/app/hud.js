@@ -1,8 +1,7 @@
 // What sits over the court during play: score, focus, captions, the referee and
 // the trace of each swipe.
 import { clamp, lerp } from '../core/court.js';
-import { ICONS, h, squash, svg } from './dom.js';
-import { keyName } from './input.js';
+import { ICONS, h, rich, squash, svg } from './dom.js';
 
 const YOU = '#d5fa68';
 const RIVAL = '#ff8f72';
@@ -113,7 +112,7 @@ export class Hud {
     this.canvas.height = innerHeight * r;
     this.ratio = r;
   }
-  open({ names, drill, solo, seats = 1, device, keys, layout }) {
+  open({ names, drill, solo, seats = 1, device, labels, layout }) {
     this.el.hidden = false;
     this.el.dataset.layout = layout || 'play';
     this.fit();
@@ -125,7 +124,7 @@ export class Hud {
       r.el.hidden = solo && i === 1;
     });
     this.focusers.forEach((b, i) => (b.hidden = i >= seats));
-    this.setDevice(device, keys);
+    this.setDevice(device, labels);
     this.clear();
   }
   close() {
@@ -142,19 +141,12 @@ export class Hud {
     for (const g of this.grade) g.className = 'grade';
     this.tag.textContent = '';
   }
-  setDevice(device, keys) {
+  /** `labels` name the focus and let buttons for each seat: { focus, let }. */
+  setDevice(device, labels) {
     this.el.dataset.device = device || 'touch';
-    const pad = device === 'pad';
-    this.letKey.textContent =
-      device === 'touch' ? '' : pad ? 'RB' : keyName(keys?.let || 'KeyE');
+    this.labels = labels;
     this.focusers.forEach(
-      (b) =>
-        (b.querySelector('small').textContent =
-          device === 'touch'
-            ? 'Focus'
-            : pad
-              ? 'LB'
-              : keyName(keys?.focus || 'Space')),
+      (b, i) => (b.querySelector('small').textContent = labels[i].focus),
     );
   }
   /** Points, games won and who serves. The changed digit squashes. */
@@ -261,6 +253,7 @@ export class Hud {
   }
   offerLet(seat, on) {
     this.letFor = seat;
+    this.letKey.textContent = this.labels?.[seat].let || '';
     this.let.hidden = !on;
   }
   /** `swipe` is an angle for the little demonstrating arrow, if there is one. */
@@ -271,10 +264,9 @@ export class Hud {
     }
     if (this.hint.dataset.text === text && !this.hint.hidden) return;
     this.hint.dataset.text = text;
-    this.hint.replaceChildren(
-      ...(swipe ? [swipeGlyph(swipe)] : []),
-      h('span', {}, text),
-    );
+    // A swiping finger only helps somebody who is swiping.
+    const glyph = swipe && !text.includes('[') ? [swipeGlyph(swipe)] : [];
+    this.hint.replaceChildren(...glyph, h('span', {}, rich(text)));
     this.hint.hidden = false;
   }
   tally(text) {

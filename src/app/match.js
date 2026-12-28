@@ -175,7 +175,7 @@ export class MatchSession extends Play {
       names: this.names,
       seats: this.versus ? 2 : 1,
       device: this.app.device,
-      keys: this.settings.keys,
+      labels: this.app.labels,
     });
     this.hud.score(this.game.score, this.game.games, this.game.server, need);
     this.controls.setMode('play');
@@ -215,11 +215,7 @@ export class MatchSession extends Play {
       this.controls.arm(g.server);
       if (this.hints || g.score[0] + g.score[1] === 0)
         this.hud.showHint(
-          this.app.device === 'keys'
-            ? 'Your serve. Press ↑, or hold the mouse and flick up'
-            : this.app.device === 'pad'
-              ? 'Your serve. Flick the right stick up'
-              : 'Your serve. Swipe up',
+          `${this.versus ? `${names[g.server]} to serve` : 'Your serve'}. ${this.app.howTo('drive', g.server)}`,
           'up',
         );
     } else this.hud.showHint(null);
@@ -280,7 +276,11 @@ export class MatchSession extends Play {
         this.hud.drama(this.pair[0]);
         this.sound.gasp(0.5);
         if (e.human && this.app.save.data.stats.dives < 3)
-          this.hud.showHint('Swipe now to dive', 'up');
+          this.hud.showHint(
+            this.app.device === 'touch'
+              ? 'Swipe now to dive'
+              : 'Play a shot now to dive',
+          );
         break;
       case 'nick':
         this.sound.applause(0.6, 0.8);
@@ -308,12 +308,12 @@ export class MatchSession extends Play {
     const f = this.game.forecast(0);
     if (!f) return;
     const n = this.game.tally[0].hits;
-    const swipe = this.app.device === 'keys' ? 'Press' : 'Swipe';
+    const say = (shot) => this.app.howTo(shot);
     const lines = [
-      [`${swipe} up when the ring closes on the ball`, 'up'],
-      [`${swipe} up and across to change sides`, 'angle'],
-      [`${swipe} down for a drop near the front wall`, 'down'],
-      ['Scoop down then up to lob', 'scoop'],
+      [`${say('drive')} when the ring closes on the ball`, 'up'],
+      [`${say('cross')} to change sides`, 'angle'],
+      [`${say('drop')} for a drop near the front wall`, 'down'],
+      [`${say('lob')} for a lob over their head`, 'scoop'],
     ];
     const [text, glyph] = lines[Math.floor(n / 3) % lines.length];
     this.hud.showHint(text, glyph);

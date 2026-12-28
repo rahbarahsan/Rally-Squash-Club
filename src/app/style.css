@@ -552,11 +552,6 @@ ul {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.more summary {
-  padding: 14px 0;
-  cursor: pointer;
-  pointer-events: auto;
-}
 .keys {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(13em, 1fr));
@@ -567,6 +562,10 @@ ul {
   justify-content: space-between;
   align-items: center;
   min-height: 46px;
+}
+.group h3 {
+  font: 700 1em / 1.2 var(--body);
+  margin: 16px 0 4px;
 }
 .key.wait kbd {
   background: var(--dot);
@@ -758,6 +757,18 @@ pre {
   text-align: left;
   border-bottom: 1.5px solid rgba(16, 48, 43, 0.16);
   line-height: 1.25;
+}
+.typed .drill-row {
+  grid-template-columns: 7.6em 1fr auto;
+}
+.typed .drill-row.lesson {
+  grid-template-columns: 1fr;
+}
+.typed .drill-row.lesson > span:first-child {
+  display: none;
+}
+.drill-row .caps {
+  justify-content: flex-start;
 }
 .drill-row .t,
 .drill-row .m {
@@ -1073,6 +1084,23 @@ pre {
 }
 .grammar figure {
   text-align: center;
+}
+.caps {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  justify-content: center;
+}
+.caps i {
+  font-style: normal;
+  opacity: 0.6;
+}
+.grammar .caps {
+  min-height: 46px;
+}
+.grammar kbd {
+  font-size: 1.05em;
 }
 .grammar figcaption {
   font-weight: 600;

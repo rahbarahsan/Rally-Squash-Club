@@ -4,12 +4,12 @@
 
 A new game, rebuilt from the ground up. The previous version is in the history before this one.
 
-- Play by swiping: every shot is one gesture, on a touchscreen, with a mouse, on the arrow keys or with a gamepad stick.
-- Realistic players with bodies, faces, hair and clothes, moved by springs instead of set animations, so nothing snaps.
+- Every shot is one swipe on a touchscreen, or a key or two on a computer. Every key can be changed. Gamepads and the mouse work too.
+- Realistic players with bodies, faces, hair and clothes. They plan their steps, turn their hips and step in to the ball.
 - A ladder of twenty-one rivals in seven clubs, each with their own habits, weakness and three goals.
 - Dives, earned with a run of perfect shots. Focus, which slows time. Both cost the same yellow dots, for rivals too.
 - Lets and strokes, called by a referee only when being blocked costs the ball.
-- Two players on one screen, by touch or with gamepads, mouse and keys.
+- Two players on one screen: a thumb each, half a keyboard each, or gamepads.
 - Training with medals, a wall rally, a first lesson, and the Daily Ten, the same ten balls for everyone each day, with a result to share.
 - A locker of kits, rackets and ball trails, paid for with dots earned on court. Nothing is sold.
 - Courtside, close and television cameras; replays; every sound and piece of music generated in code.

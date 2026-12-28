@@ -26,9 +26,29 @@ A swipe is only a request. The swing fires at the best moment the ball offers, a
 
 `attributes(skill)` maps one number to speed, reach, reaction, accuracy, timing and touch, and each rival bends those to suit their character. `recoverySpot` decides where they wait, and follows averages taken from real matches: deeper behind a player digging in the back corner, further up when the ball is short.
 
-### Motion (`view/pose.js`)
+### Motion (`view/footwork.js`, `view/pose.js`)
 
-There are no recorded animations. Hips, chest and head ride critically damped springs; feet are planted in the world and step when the hips leave them behind; the swing is one smooth curve through seven moments, with contact pinned to the strings. `npm run motion` measures it.
+There are no recorded animations. Three things make a body move:
+
+- **Footwork** plans steps. `core/glide.js` holds the rules for how players gather and lose speed; the match uses them to move, and the feet use the same rules to foresee where the body will be. A foot lands ahead of the hips by half of what the body will cover while it is down. Each planted foot is held by its ball, so it can pivot and lift its heel without sliding. The last stride before a stroke becomes a lunge that lands just before contact.
+- **Orientation** (`AthletePose.orient`) turns the body: towards the ball while waiting, along the run while covering ground, side-on over the last half second. Hips lead, shoulders follow, and they can only part so far.
+- **The stroke** is one smooth curve through seven moments (`BEATS`), with contact pinned to the strings. Hips, chest and head ride critically damped springs.
+
+To see what a change does:
+
+```sh
+npm run build -- --test --out dist-test
+node tools/film.mjs strip.png --list --count 20             # when is each shot hit?
+node tools/film.mjs strip.png --from 440 --every 5 --view behind
+node tools/film.mjs strip.png --from 440 --every 5 --view game --who 1
+npm run motion                                               # what jerks, and when?
+```
+
+`film.mjs` plays the same match every time for a given `--seed`, so a strip from before a change and one from after can be laid side by side. Set `CHROME_PATH` to use a browser you already have.
+
+### Controls (`app/input.js`, `app/keys.js`)
+
+Touch, mouse, keys and sticks all end up as the same gesture. `keys.js` holds the default keys, the two halves of a shared keyboard, and `howTo(shot, hands)`, which describes a shot in the words of whatever is in the player's hands. Hints should always go through it.
 
 ### Bodies
 
@@ -45,9 +65,9 @@ Hair, brows and beards are grown at run time in `view/hair.js`. Courts, crowds, 
 
 ## Tests
 
-`npm test` covers scoring, serves, shot legality from every part of the court, timing, dives, lets, tiredness, whole matches against all twenty-one rivals, saving and repair, the daily balls, and the motion limits.
+`npm test` covers scoring, serves, shot legality from every part of the court, timing, dives, lets, tiredness, whole matches against all twenty-one rivals, saving and repair, the daily balls, the keys, and how players move: no jolts, no sliding feet, a foot in front of every stride, and a step in to the ball.
 
-`npm run test:browser` builds a copy that exposes the running app and drives it in Chromium at desktop, phone and sideways-phone sizes: every screen fits, a real swipe serves and plays the shot it draws, pausing holds the ball, a match reaches its result and is remembered, two thumbs play two players, and a failed download explains itself.
+`npm run test:browser` builds a copy that exposes the running app and drives it in Chromium at desktop, phone and sideways-phone sizes: every screen fits, a real swipe serves and plays the shot it draws, pausing holds the ball, a match reaches its result and is remembered, two thumbs or two halves of a keyboard play two players, a changed key plays its shot, and a failed download explains itself.
 
 Tests render in software. Their speed says nothing about a real graphics card.
 
@@ -59,6 +79,6 @@ Tests render in software. Their speed says nothing about a real graphics card.
 
 ## Release
 
-Run `npm run validate` and read the diff. Commit only when the owner asks, under the configured human identity, show the summary, and wait for a decision before pushing or deploying. Never add ChatGPT as author, committer, contributor or co-author. Keep commercial research in the ignored `artifacts/` folder.
+Run `npm run validate` and read the diff. Commit only when the owner asks, under the configured human identity and no other, show the summary, and wait for a decision before pushing or deploying. Keep commercial research in the ignored `artifacts/` folder.
 
-The invitation-only ChatGPT Site is separate: open its own source checkout, copy the verified build, and keep its project ID and audience. GitHub Pages is a manual opt-in.
+GitHub Pages is a manual opt-in; see the README. An older version is still hosted elsewhere by invitation and is not updated from here.

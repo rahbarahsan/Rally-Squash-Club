@@ -28,7 +28,7 @@ import notices from '../../THIRD_PARTY_NOTICES.md';
 import { VENUES } from '../view/venues.js';
 import { ICONS, dots, fill, h, levelRow, squash, stepRow, svg } from './dom.js';
 import { swipeGlyph } from './hud.js';
-import { keyName } from './input.js';
+import { HALVES, KEYS, KEY_GROUPS, capsFor, keyName } from './keys.js';
 import { VERSION, fullscreen, playLink, share } from './platform.js';
 
 const stars = (list) =>
@@ -56,22 +56,45 @@ const go = (label, run, props = {}) =>
   h('button.go', { onclick: run, 'data-first': true, ...props }, label);
 
 const KINDS = [
-  ['up', 'Drive'],
-  ['angle', 'Crosscourt'],
-  ['scoop', 'Lob'],
-  ['down', 'Drop'],
-  ['chop', 'Kill'],
-  ['side', 'Boast'],
+  ['up', 'Drive', 'drive'],
+  ['angle', 'Crosscourt', 'cross'],
+  ['scoop', 'Lob', 'lob'],
+  ['down', 'Drop', 'drop'],
+  ['chop', 'Kill', 'kill'],
+  ['side', 'Boast', 'boast'],
 ];
-/** Every shot and the swipe that plays it. */
-const grammar = () =>
+/** The keys for a shot, drawn as keys: ↑ with ← or →. */
+const caps = (shot, keys) =>
   h(
-    'div.grammar',
+    'span.caps',
     {},
-    KINDS.map(([k, name]) =>
-      h('figure', {}, swipeGlyph(k, 58), h('figcaption', {}, name)),
+    capsFor(shot, keys).map((set, i) => [
+      i ? h('i', {}, '+') : null,
+      set.map((k) => h('kbd', {}, k)),
+    ]),
+  );
+/** True for somebody playing with keys rather than drawing their shots. */
+const typing = (app) => {
+  const { device, mouse } = app.hands();
+  return device === 'keys' && !mouse;
+};
+/** Every shot, and the swipe or the keys that play it. */
+const grammar = (app) => {
+  const { keys } = app.hands();
+  const typed = typing(app);
+  return h(
+    `div.grammar${typed ? '.typed' : ''}`,
+    {},
+    KINDS.map(([swipe, name, shot]) =>
+      h(
+        'figure',
+        {},
+        typed ? caps(shot, keys) : swipeGlyph(swipe, 58),
+        h('figcaption', {}, name),
+      ),
     ),
   );
+};
 /** A line that says how sharing went, and the action that does it. */
 function sharing(words) {
   const status = h('p.said', { role: 'status' });
@@ -496,8 +519,10 @@ export function versus(app) {
     const sources = touch
       ? []
       : [
-          ['keys', 'Keyboard and mouse'],
-          ...Array.from({ length: Math.max(1, pads) }, (_, i) => [
+          ['left', 'Keys W A S D'],
+          ['right', 'Arrow keys'],
+          ['mouse', 'Mouse'],
+          ...Array.from({ length: pads }, (_, i) => [
             `pad${i}`,
             `Gamepad ${i + 1}`,
           ]),
@@ -508,12 +533,19 @@ export function versus(app) {
       v.seats[0] === 'touch' ||
       v.seats.some((s) => !sources.some(([k]) => k === s))
     )
-      v.seats = pads > 1 ? ['pad0', 'pad1'] : ['keys', 'pad0'];
-    const need = v.seats
-      .filter((s) => s.startsWith('pad'))
-      .map((s) => +s.slice(3) + 1);
-    const ready =
-      v.seats[0] !== v.seats[1] || touch ? Math.max(0, ...need) <= pads : false;
+      v.seats =
+        pads > 1
+          ? ['pad0', 'pad1']
+          : pads
+            ? ['right', 'pad0']
+            : ['left', 'right'];
+    const ready = touch || v.seats[0] !== v.seats[1];
+    const how = (kind) => {
+      const k = HALVES[kind];
+      if (!k) return null;
+      const n = (x) => keyName(k[x]);
+      return `Hold ${n('hard')} on the ${kind} for a lob or kill. ${n('focus')} for focus.`;
+    };
     fill(
       body,
       h(
@@ -521,7 +553,7 @@ export function versus(app) {
         {},
         touch
           ? 'Hold the screen between you. Swipe on your own half; the feet look after themselves.'
-          : 'One court, one screen. Each player swipes with their own stick, mouse or keys.',
+          : 'One court, one screen, one keyboard. Connect a gamepad and it joins the list. The feet look after themselves.',
       ),
       ...(touch
         ? []
@@ -531,12 +563,14 @@ export function versus(app) {
               sources,
               v.seats[0],
               (s) => ((v.seats[0] = s), redraw()),
+              { note: how(v.seats[0]) },
             ),
             stepRow(
               'Player two',
               sources,
               v.seats[1],
               (s) => ((v.seats[1] = s), redraw()),
+              { note: how(v.seats[1]) },
             ),
           ]),
       stepRow(
@@ -556,13 +590,7 @@ export function versus(app) {
     tin.replaceChildren(
       ready
         ? go('Play', () => app.startVersus(v))
-        : h(
-            'p.wait',
-            {},
-            v.seats[0] === v.seats[1]
-              ? 'Pick a different control for each player'
-              : 'Connect a gamepad for player two, then press any button on it',
-          ),
+        : h('p.wait', {}, 'Pick a different control for each player'),
     );
     drawn = `${pads}${app.device}`;
   };
@@ -587,6 +615,8 @@ export function versus(app) {
 // --------------------------------------------------------------------------- training
 export function training(app) {
   const { save } = app;
+  const { keys } = app.hands();
+  const typed = typing(app);
   const row = (d) => {
     const best = save.data.drills[d.id]?.best || 0;
     const m = medalFor(d, best);
@@ -594,7 +624,7 @@ export function training(app) {
     return h(
       'button.drill-row',
       { onclick: () => app.startDrill(d.id), 'data-first': d.id === 'length' },
-      swipeGlyph(d.swipe, 46),
+      typed ? caps(d.shot || 'drive', keys) : swipeGlyph(d.swipe, 46),
       h('span.t', {}, h('b', {}, d.name), h('small', {}, d.note)),
       h(
         'span.m',
@@ -618,13 +648,13 @@ export function training(app) {
     'main.set.full',
     {},
     wall(
-      'list',
+      typed ? 'list.typed' : 'list',
       'Training',
       [
         h(
           'button.drill-row.lesson',
           { onclick: () => app.startLesson() },
-          swipeGlyph('up', 46),
+          typed ? h('span') : swipeGlyph('up', 46),
           h(
             'span.t',
             {},
@@ -1056,60 +1086,66 @@ export function settings(app, { from = 'home', over = false } = {}) {
     [true, 'On'],
     [false, 'Off'],
   ];
-  const keys = h('div.keys');
-  const names = {
-    up: 'Move up',
-    left: 'Move left',
-    down: 'Move down',
-    right: 'Move right',
-    drive: 'Drive',
-    drop: 'Drop',
-    lob: 'Lob',
-    boast: 'Boast',
-    kill: 'Kill',
-    focus: 'Focus',
-    let: 'Ask for a let',
-  };
-  const drawKeys = () =>
-    keys.replaceChildren(
-      ...Object.entries(names).map(([k, label]) => {
-        const b = h(
-          'button.key',
-          {
-            onclick: () => {
-              b.classList.add('wait');
-              b.lastChild.textContent = 'Press a key';
-              app.controls.capture = (code) => {
-                app.controls.capture = null;
-                if (
-                  ![
-                    'Escape',
-                    'ArrowUp',
-                    'ArrowDown',
-                    'ArrowLeft',
-                    'ArrowRight',
-                    'KeyP',
-                  ].includes(code)
-                ) {
-                  // Taking a key that is in use swaps the two.
-                  const other = Object.keys(s.keys).find(
-                    (o) => s.keys[o] === code,
-                  );
-                  if (other) s.keys[other] = s.keys[k];
-                  s.keys[k] = code;
-                  save.write();
-                }
-                drawKeys();
-                keys.children[Object.keys(names).indexOf(k)].focus();
-              };
-            },
+  const board = h('div');
+  /** Each key is a button: press it, then press the key you want instead. */
+  const drawKeys = (at) => {
+    fill(
+      board,
+      KEY_GROUPS.map(([title, names]) => [
+        h('h3', {}, title),
+        h(
+          'div.keys',
+          {},
+          Object.entries(names).map(([k, label]) => {
+            const b = h(
+              'button.key',
+              {
+                'data-k': k,
+                onclick: () => {
+                  drawKeys();
+                  const now = board.querySelector(`[data-k=${k}]`);
+                  now.classList.add('wait');
+                  now.lastChild.textContent = 'Press a key';
+                  now.focus();
+                  app.controls.capture = (code) => {
+                    app.controls.capture = null;
+                    if (code === 'ShiftRight') code = 'ShiftLeft';
+                    if (code !== 'Escape') {
+                      // Taking a key that is in use swaps the two.
+                      const other = Object.keys(KEYS).find(
+                        (o) => s.keys[o] === code,
+                      );
+                      if (other) s.keys[other] = s.keys[k];
+                      s.keys[k] = code;
+                      save.write();
+                      app.useDevice('keys');
+                    }
+                    drawKeys(k);
+                  };
+                },
+              },
+              h('span', {}, label),
+              h('kbd', {}, keyName(s.keys[k])),
+            );
+            return b;
+          }),
+        ),
+      ]),
+      h(
+        'button.plain',
+        {
+          onclick: () => {
+            Object.assign(s.keys, KEYS);
+            save.write();
+            app.useDevice('keys');
+            drawKeys();
           },
-          h('span', {}, label),
-          h('kbd', {}, keyName(s.keys[k])),
-        );
-        return b;
-      }),
+        },
+        'Put the keys back as they were',
+      ),
     );
+    if (at) board.querySelector(`[data-k=${at}]`).focus();
+  };
   drawKeys();
   let sure = false;
   const wipe = h(
@@ -1132,6 +1168,17 @@ export function settings(app, { from = 'home', over = false } = {}) {
   const group = (title, ...rows) =>
     h('section.group', {}, h('h2', {}, title), rows);
   const body = [
+    touch
+      ? null
+      : group(
+          'Keys',
+          h(
+            'p',
+            {},
+            'Press one, then the key you would rather use. Press two directions together for an angle.',
+          ),
+          board,
+        ),
     group(
       'Controls',
       stepRow(
@@ -1155,8 +1202,9 @@ export function settings(app, { from = 'home', over = false } = {}) {
       touch
         ? null
         : stepRow(
-            'Mouse',
+            'Play with the mouse',
             [
+              ['off', 'Off'],
               ['hold', 'Hold and flick'],
               ['free', 'Just flick'],
             ],
@@ -1164,9 +1212,11 @@ export function settings(app, { from = 'home', over = false } = {}) {
             set('mouse'),
             {
               note: (v) =>
-                v === 'hold'
-                  ? 'Hold the left button while you swipe'
-                  : 'Swipe without pressing anything',
+                ({
+                  off: 'Play with the keys',
+                  hold: 'Hold the left button and draw the shot',
+                  free: 'Draw the shot without pressing anything',
+                })[v],
             },
           ),
       stepRow(
@@ -1195,19 +1245,6 @@ export function settings(app, { from = 'home', over = false } = {}) {
         note: 'Plays a safe drive if you miss your moment',
       }),
       stepRow('Rumble', yes, s.rumble, set('rumble')),
-      touch
-        ? null
-        : h(
-            'details.more',
-            {},
-            h('summary', {}, 'Change keys'),
-            h(
-              'p',
-              {},
-              'Arrow keys always swipe: up, down, or two at once for an angle. Hold Shift for a lob or a kill.',
-            ),
-            keys,
-          ),
     ),
     group(
       'On court',
@@ -1385,11 +1422,11 @@ export function pause(app) {
       h(
         'div.body',
         {},
-        grammar(),
+        grammar(app),
         h(
           'p.lead',
           {},
-          'Swipe as the ring closes on the ball. Sideways goes into the near wall. Playing well fills the two yellow dots. One buys a dive for a lost ball. Both buy focus, which slows time.',
+          `${typing(app) ? 'Play your shot' : 'Swipe'} as the ring closes on the ball. Playing well fills the two yellow dots. One buys a dive for a lost ball. Both buy focus, which slows time.`,
         ),
       ),
       h(
@@ -1644,6 +1681,7 @@ export function drillResult(app, { drill, out, best, gain, record }) {
   };
 }
 export function welcome(app) {
+  const typed = typing(app);
   const el = h(
     'main.set.welcome',
     {},
@@ -1657,9 +1695,16 @@ export function welcome(app) {
         h(
           'p.lead',
           {},
-          'Every shot is one swipe. Learn all of them in two minutes, or walk straight on to court.',
+          `${typed ? 'Every shot is a key or two' : 'Every shot is one swipe'}. Learn all of them in two minutes, or walk straight on to court.`,
         ),
-        grammar(),
+        grammar(app),
+        typed
+          ? h(
+              'button.plain',
+              { onclick: () => app.show('settings', { from: 'welcome' }) },
+              'Choose your own keys',
+            )
+          : null,
       ),
       h(
         'footer.tin',

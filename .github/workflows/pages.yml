@@ -34,7 +34,7 @@ jobs:
       - run: npm run test:browser
 
   deploy:
-    # ChatGPT Sites is the primary host. Pages publishing is an explicit opt-in.
+    # Publishing is an explicit opt-in, never a side effect of a push.
     if: github.event_name == 'workflow_dispatch' && inputs.publish_pages == true && github.ref == 'refs/heads/main'
     needs: check
     runs-on: ubuntu-latest

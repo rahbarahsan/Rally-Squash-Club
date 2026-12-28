@@ -1,5 +1,6 @@
 """Cuts sportswear from the MakeHuman "tights" helper and hangs it on any body."""
 import numpy as np
+from scipy.spatial import ConvexHull
 
 import makehuman as mh
 import topology as tp
@@ -93,6 +94,44 @@ def cut(faces, keep):
     return [f for f in faces if all(keep[v] for v in f)]
 
 
+def drape(v, torso, axis, waist, hip):
+    """Cloth spans hollows instead of following them, and below the widest part
+    of the body it falls almost straight."""
+    bins = 72
+    around = (np.arange(bins) + 0.5) / bins * 2 * np.pi - np.pi
+    toward = np.stack([np.sin(around), -np.cos(around)], axis=1)
+    hem = v[torso, 1].min()
+    levels = np.arange(waist + 0.06, hem - 0.012, -0.012)
+    reach = np.zeros((len(levels), bins))
+    for i, y in enumerate(levels):
+        band = torso & (np.abs(v[:, 1] - y) < 0.013)
+        ring = v[band][:, [0, 2]] - [0, axis(y)]
+        if len(ring) > 8:
+            edges = ConvexHull(ring).equations
+            facing = toward @ edges[:, :2].T
+            with np.errstate(divide='ignore'):
+                r = np.where(facing > 1e-6, -edges[:, 2] / facing, np.inf)
+            reach[i] = r.min(axis=1)
+        if i:
+            reach[i] = np.maximum(reach[i], reach[i - 1] - 0.0016)
+    x = v[:, 0]
+    z = v[:, 2] - axis(v[:, 1])
+    r = np.hypot(x, z)
+    row = np.clip((levels[0] - v[:, 1]) / 0.012, 0, len(levels) - 1.001)
+    col = (np.arctan2(x, -z) + np.pi) / (2 * np.pi) * bins - 0.5
+    i, j = row.astype(int), np.floor(col).astype(int)
+    a, b = row - i, col - j
+    at = lambda di, dj: reach[i + di, (j + dj) % bins]
+    want = (at(0, 0) * (1 - b) + at(0, 1) * b) * (1 - a) + (at(1, 0) * (1 - b) + at(1, 1) * b) * a
+    t = np.clip((waist - v[:, 1]) / (waist - hip), 0, 1)
+    grow = np.where(torso, np.maximum(want - r, 0) * t * t * (3 - 2 * t), 0)
+    k = 1 + grow / np.maximum(r, 1e-6)
+    out = v.copy()
+    out[:, 0] = x * k
+    out[:, 2] = z * k + axis(v[:, 1])
+    return out
+
+
 def hang_shirt(body, verts, normals, info, ease=0.011, loose=1.0):
     """Offset from the skin, then fall straight from the chest instead of clinging."""
     J = body.j
@@ -102,6 +141,8 @@ def hang_shirt(body, verts, normals, info, ease=0.011, loose=1.0):
     centre = np.array([0.0, 0.0])
     chestY = J['chest'][1] - 0.01
     torso = (info['armT'] < 0.05) | (info['arm'] < 0.25)
+    # Room is made sideways only, so that the hem stays level all the way round.
+    v[:, 1] = np.where(torso, v[:, 1] + (verts[:, 1] - v[:, 1]) * low, v[:, 1])
     xz = v[:, [0, 2]]
     axis_z = np.interp(v[:, 1], [J['pelvis'][1], J['chest'][1]], [J['pelvis'][2] - 0.02, J['chest'][2] - 0.045])
     rel = np.stack([xz[:, 0] - centre[0], xz[:, 1] - axis_z], axis=1)
@@ -125,6 +166,13 @@ def hang_shirt(body, verts, normals, info, ease=0.011, loose=1.0):
     scale = (r + grow) / np.maximum(r, 1e-6)
     v[:, 0] = np.where(torso, rel[:, 0] * scale, v[:, 0])
     v[:, 2] = np.where(torso, rel[:, 1] * scale + axis_z, v[:, 2])
+    v = drape(
+        v,
+        torso,
+        lambda y: np.interp(y, [J['pelvis'][1], J['chest'][1]], [J['pelvis'][2] - 0.02, J['chest'][2] - 0.045]),
+        J['spine'][1],
+        J['pelvis'][1] + 0.01,
+    )
     # Sleeves open out towards the hem and sag a little underneath.
     for s, mask in (('L', verts[:, 0] < 0), ('R', verts[:, 0] >= 0)):
         t, d, foot = along(v, J[f'shoulder{s}'], J[f'elbow{s}'])

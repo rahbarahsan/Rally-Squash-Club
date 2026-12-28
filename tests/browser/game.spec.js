@@ -56,7 +56,8 @@ test('a swipe serves, and the next swipe plays the shot it draws', async ({
   isMobile,
 }) => {
   const problems = listen(page);
-  await enter(page);
+  // On a computer, drawing shots with the mouse is something you choose.
+  await enter(page, { version: 5, settings: { mouse: 'hold' } });
   await quickMatch(page);
   const { width, height } = page.viewportSize();
   const swipe = async (dx, dy) => {
@@ -228,6 +229,58 @@ test('two people share a screen, each half with its own thumb', async ({
     touchPoints: [],
   });
   expect((await page.evaluate(() => globalThis.asked)).sort()).toEqual([0, 1]);
+});
+
+test('keys can be changed, and the new key plays the shot', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, 'needs a keyboard');
+  await enter(page);
+  await page.evaluate(() => globalThis.app.show('settings'));
+  await page.locator('[data-k=swipeUp]').click();
+  await page.keyboard.press('KeyT');
+  await expect(page.locator('[data-k=swipeUp] kbd')).toHaveText('T');
+  await quickMatch(page);
+  await expect(page.locator('.hint')).toContainText('Press T');
+  await page.keyboard.press('KeyT');
+  await page.waitForTimeout(120);
+  const served = await page.evaluate(() => {
+    globalThis.step(60);
+    return globalThis.app.session.game.phase;
+  });
+  expect(served).toBe('rally');
+});
+
+test('two people can share one keyboard', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'needs a keyboard');
+  await enter(page);
+  await takeClock(page);
+  await page.evaluate(() => globalThis.app.show('versus'));
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.waitForFunction(() => globalThis.app.session?.card);
+  await page.evaluate(() => {
+    const s = globalThis.app.session;
+    s.hurry();
+    s.hurry();
+    globalThis.asked = [];
+    const { gesture } = s;
+    s.gesture = (seat, g) => (
+      globalThis.asked.push([seat, g.scoop, Math.round(g.angle)]),
+      gesture.call(s, seat, g)
+    );
+    globalThis.step(5);
+  });
+  await page.keyboard.press('KeyW');
+  await page.waitForTimeout(120);
+  await page.keyboard.down('ShiftRight');
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.up('ShiftRight');
+  await page.waitForTimeout(120);
+  expect(await page.evaluate(() => globalThis.asked)).toEqual([
+    [0, false, 0],
+    [1, true, 0],
+  ]);
 });
 
 test('a download that fails says what to do', async ({ page }) => {

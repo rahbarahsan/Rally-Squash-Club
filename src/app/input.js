@@ -1,6 +1,7 @@
 // Fingers, mice, keys and pads, all speaking the same swipe language.
 import { StickFlick, SwipeTracker } from '../core/swipe.js';
 import { clamp } from '../core/court.js';
+import { HALVES } from './keys.js';
 
 const ARROWS = {
   ArrowUp: [0, -1],
@@ -8,6 +9,13 @@ const ARROWS = {
   ArrowLeft: [-1, 0],
   ArrowRight: [1, 0],
 };
+const SWIPES = {
+  swipeUp: [0, -1],
+  swipeDown: [0, 1],
+  swipeLeft: [-1, 0],
+  swipeRight: [1, 0],
+};
+const SHOTS = ['drive', 'drop', 'lob', 'boast', 'kill'];
 const PAD_SHOTS = { 0: 'drive', 1: 'drop', 2: 'boast', 3: 'lob', 7: 'kill' };
 const now = () => performance.now();
 
@@ -36,17 +44,33 @@ export class Controls {
     addEventListener('pointercancel', (e) => this.up(e, true));
     surface.addEventListener('contextmenu', (e) => e.preventDefault());
     addEventListener('keydown', (e) => this.keyDown(e));
-    addEventListener('keyup', (e) => this.keys.delete(e.code));
+    addEventListener('keyup', (e) => this.keys.delete(this.code(e)));
     addEventListener('blur', () => this.release());
   }
-  /** Who plays with what: 'all', 'keys', 'pad0', 'pad1' or 'touch' for each seat. */
+  /**
+   * Who plays with what: 'all' for one player with everything, or for each of two
+   * 'left' or 'right' (half a keyboard), 'mouse', 'pad0', 'pad1' or 'touch'.
+   */
   assign(seats) {
     this.seats = seats;
     this.release();
   }
   seatOf(kind) {
-    if (this.seats[0] === 'all') return 0;
-    return this.seats.indexOf(kind);
+    if (this.seats[0] !== 'all') return this.seats.indexOf(kind);
+    return kind === 'mouse' && this.settings.mouse === 'off' ? -1 : 0;
+  }
+  /** Everyone playing on the keyboard, and which keys are theirs. */
+  get typists() {
+    if (this.seats[0] === 'all') return [{ seat: 0, keys: this.settings.keys }];
+    return this.seats.flatMap((kind, seat) =>
+      HALVES[kind] ? [{ seat, keys: HALVES[kind] }] : [],
+    );
+  }
+  /** Left and right Shift are one key unless two people are sharing the keyboard. */
+  code(e) {
+    return this.seats[0] === 'all' && e.code === 'ShiftRight'
+      ? 'ShiftLeft'
+      : e.code;
   }
   release() {
     this.keys.clear();
@@ -55,8 +79,8 @@ export class Controls {
       if (f.stick) this.on.stick?.(f.seat, null);
     }
     this.fingers.clear();
-    clearTimeout(this.chordTimer);
-    this.chord = null;
+    for (const c of this.chords || []) clearTimeout(c?.timer);
+    this.chords = [null, null];
   }
   setMode(mode) {
     if (this.mode === mode) return;
@@ -94,7 +118,7 @@ export class Controls {
     e.preventDefault();
     if (document.activeElement && document.activeElement !== document.body)
       document.activeElement.blur();
-    let seat = this.seatOf(touch ? 'touch' : 'keys');
+    let seat = this.seatOf(touch ? 'touch' : 'mouse');
     if (touch && this.seats[0] === 'touch' && this.seats[1] === 'touch')
       seat = e.clientX < innerWidth / 2 ? 0 : 1;
     if (seat < 0) return;
@@ -199,7 +223,7 @@ export class Controls {
   }
   /** Optional on a computer: flick the mouse without holding a button. */
   freeFlick(e) {
-    const seat = this.seatOf('keys');
+    const seat = this.seatOf('mouse');
     const f = this.free;
     const t = now();
     const dt = Math.max(1, t - f.t);
@@ -259,51 +283,54 @@ export class Controls {
       return;
     }
     if (typing) return;
-    if (e.code === 'Escape' || e.code === 'KeyP') {
+    const code = this.code(e);
+    if (code === 'Escape' || code === this.settings.keys.pause) {
       e.preventDefault();
       if (!e.repeat) this.on.pause();
       return;
     }
-    const seat = this.seatOf('keys');
-    if (seat < 0) return;
-    this.using('keys');
-    const k = this.settings.keys;
-    const mine = Object.values(k).includes(e.code) || ARROWS[e.code];
-    if (mine) e.preventDefault();
-    if (e.repeat || this.keys.has(e.code)) return;
-    this.keys.add(e.code);
-    if (ARROWS[e.code]) {
-      // Wait a moment for a second arrow, so up and left can be one swipe.
-      this.chord ||= { x: 0, y: 0, soft: false };
-      this.chord.x += ARROWS[e.code][0];
-      this.chord.y += ARROWS[e.code][1];
-      this.chord.soft ||= e.shiftKey;
-      clearTimeout(this.chordTimer);
-      this.chordTimer = setTimeout(() => this.playChord(seat), 48);
+    for (const { seat, keys } of this.typists) {
+      const what = Object.keys(keys).find((k) => keys[k] === code);
+      if (!what) continue;
+      e.preventDefault();
+      this.using('keys');
+      if (e.repeat || this.keys.has(code)) return;
+      this.keys.add(code);
+      if (SWIPES[what]) this.addToChord(seat, SWIPES[what], keys);
+      else if (SHOTS.includes(what)) {
+        // A direction pressed with it says which way to send the ball.
+        const x = this.chords[seat]?.x || this.aim(keys);
+        clearTimeout(this.chords[seat]?.timer);
+        this.chords[seat] = null;
+        this.on.shot(seat, { type: what, x });
+      } else if (what === 'focus') this.on.focus(seat);
+      else if (what === 'let') this.on.let(seat);
       return;
     }
-    const shot = ['drive', 'drop', 'lob', 'boast', 'kill'].find(
-      (s) => k[s] === e.code,
-    );
-    if (shot) this.on.shot(seat, { type: shot, x: this.aim() });
-    else if (e.code === k.focus) this.on.focus(seat);
-    else if (e.code === k.let) this.on.let(seat);
   }
-  aim() {
-    const k = this.settings.keys;
-    const l = this.keys.has(k.left) || this.keys.has('ArrowLeft');
-    const r = this.keys.has(k.right) || this.keys.has('ArrowRight');
+  /** Wait a moment for a second key, so that up and left can be one swipe. */
+  addToChord(seat, [x, y], keys) {
+    const c = (this.chords[seat] ||= { x: 0, y: 0, hard: false });
+    c.x += x;
+    c.y += y;
+    c.hard ||= this.keys.has(keys.hard);
+    clearTimeout(c.timer);
+    c.timer = setTimeout(() => this.playChord(seat), 48);
+  }
+  aim(keys) {
+    const l = this.keys.has(keys.left) || this.keys.has(keys.swipeLeft);
+    const r = this.keys.has(keys.right) || this.keys.has(keys.swipeRight);
     return l === r ? undefined : l ? -1 : 1;
   }
   playChord(seat) {
-    const c = this.chord;
-    this.chord = null;
+    const c = this.chords[seat];
+    this.chords[seat] = null;
     if (!c || this.mode !== 'play' || (!c.x && !c.y)) return;
     const up = c.y < 0;
     const gesture = {
       angle: (Math.atan2(c.x * (up ? 0.75 : 1), -c.y) * 180) / Math.PI,
-      power: c.y > 0 ? (c.soft ? 1 : 0.3) : 0.66,
-      scoop: up && c.soft,
+      power: c.y > 0 ? (c.hard ? 1 : 0.3) : 0.66,
+      scoop: up && c.hard,
       length: 1,
     };
     this.on.trail?.(seat, gesture, 'key');
@@ -399,12 +426,11 @@ export class Controls {
       { x: 0, z: 0 },
       { x: 0, z: 0 },
     ];
-    const keySeat = this.seatOf('keys');
-    if (keySeat >= 0) {
+    if (this.seats[0] === 'all') {
       const k = this.settings.keys;
       const on = (c) => (this.keys.has(c) ? 1 : 0);
-      inputs[keySeat].x += on(k.right) - on(k.left);
-      inputs[keySeat].z += on(k.down) - on(k.up);
+      inputs[0].x += on(k.right) - on(k.left);
+      inputs[0].z += on(k.down) - on(k.up);
     }
     for (const f of this.fingers.values())
       if (f.stick) {
@@ -436,24 +462,4 @@ export class Controls {
   get padCount() {
     return (this.live || []).length;
   }
-}
-/** Readable names for keys, for settings and hints. */
-export function keyName(code) {
-  return (
-    {
-      Space: 'Space',
-      ArrowUp: '↑',
-      ArrowDown: '↓',
-      ArrowLeft: '←',
-      ArrowRight: '→',
-      ShiftLeft: 'Shift',
-      ShiftRight: 'Shift',
-      Escape: 'Esc',
-      Enter: 'Enter',
-    }[code] ||
-    code
-      .replace(/^Key|^Digit/, '')
-      .replace(/^Numpad/, 'Num ')
-      .replace(/([a-z])([A-Z])/g, '$1 $2')
-  );
 }

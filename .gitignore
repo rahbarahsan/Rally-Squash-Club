@@ -3,7 +3,9 @@ node_modules/
 .env
 .env.*
 !.env.example
-.openai/
+# Hidden folders belong to the tools on your own computer.
+/.*/
+!/.github/
 .DS_Store
 Thumbs.db
 
@@ -15,3 +17,6 @@ dist/
 dist-*/
 release/
 __pycache__/
+
+# Private notes
+docs/future-plan.md

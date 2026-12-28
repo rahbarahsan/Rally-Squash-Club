@@ -15,14 +15,15 @@ const GOLD = '#ffd84a';
 const LIME = '#d5fa68';
 
 /**
- * `feed(rng, i)` gives { x, z, height, time, from } for ball `i`; `judge(landing,
+ * `shot` is the one being practised. `feed(rng, i)` gives { x, z, height, time, from } for ball `i`; `judge(landing,
  * hit, zones)` a mark from 0 to 3. `medals` are the totals for bronze, silver, gold.
  */
 export const DRILLS = [
   {
     id: 'length',
     name: 'Good length',
-    note: 'Drive it deep and tight. The back corners score most.',
+    shot: 'drive',
+    note: 'Deep and tight. The back corners score most.',
     swipe: 'up',
     balls: 12,
     medals: [14, 22, 29],
@@ -41,7 +42,8 @@ export const DRILLS = [
   {
     id: 'short',
     name: 'Short game',
-    note: 'Swipe down. Die it in the front corners.',
+    shot: 'drop',
+    note: 'Die it in the front corners.',
     swipe: 'down',
     balls: 12,
     medals: [14, 22, 29],
@@ -60,7 +62,8 @@ export const DRILLS = [
   {
     id: 'cross',
     name: 'Change of direction',
-    note: 'Swipe up and across. Find the far back corner.',
+    shot: 'cross',
+    note: 'Find the far back corner.',
     swipe: 'angle',
     balls: 12,
     medals: [14, 22, 29],
@@ -81,7 +84,8 @@ export const DRILLS = [
   {
     id: 'volley',
     name: 'No bounce',
-    note: 'Swipe before the ball lands. Deep volleys score more.',
+    shot: 'drive',
+    note: 'Hit it before it lands. Deep volleys score more.',
     swipe: 'up',
     balls: 12,
     medals: [12, 20, 28],
@@ -98,7 +102,8 @@ export const DRILLS = [
   {
     id: 'lob',
     name: 'Over the top',
-    note: 'Scoop down, then up. High, slow and into the back corners.',
+    shot: 'lob',
+    note: 'High, slow and into the back corners.',
     swipe: 'scoop',
     balls: 10,
     medals: [11, 18, 25],
@@ -115,7 +120,8 @@ export const DRILLS = [
   {
     id: 'boast',
     name: 'Off the side',
-    note: 'Swipe into the near wall. Two walls, then short.',
+    shot: 'boast',
+    note: 'Two walls, then short.',
     swipe: 'side',
     balls: 10,
     medals: [11, 18, 25],
@@ -135,7 +141,7 @@ export const DRILLS = [
   {
     id: 'timing',
     name: 'In the pocket',
-    note: 'Where it goes doesn’t matter. When you swipe does.',
+    note: 'Where it goes doesn’t matter. When you hit it does.',
     swipe: 'up',
     balls: 14,
     medals: [18, 28, 37],

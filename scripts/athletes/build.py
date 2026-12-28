@@ -534,7 +534,9 @@ def prepare(folds=None, export=False):
                 hipy = ref.j['hipL'][1]
                 hold = np.clip((q[:, 1] - (hipy - 0.09)) / 0.09, 0, 1)
                 if name == 'skirt':
-                    hold = np.maximum(hold, 0.45)
+                    # The front lies over a raised thigh; the back hangs from the hips.
+                    behind = np.clip((q[:, 2] - ref.j['hipL'][2] + 0.05) / 0.08, 0, 1)
+                    hold = np.maximum(hold, 0.45 * behind)
                 for s in 'LR':
                     for b in (f'thigh{s}', f'halfHip{s}'):
                         w[:, B['pelvis']] += w[:, B[b]] * hold

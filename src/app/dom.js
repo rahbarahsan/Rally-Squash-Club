@@ -18,6 +18,11 @@ export function h(tag, props = {}, ...kids) {
     if (kid !== null && kid !== undefined && kid !== false) el.append(kid);
   return el;
 }
+/** A sentence with [keys] in square brackets, drawn as keys. */
+export const rich = (text) =>
+  text
+    .split(/\[(.+?)\](?!\])/)
+    .map((part, i) => (i % 2 ? h('kbd', {}, part) : part));
 /** Replace an element's contents, skipping anything left empty. */
 export function fill(el, ...kids) {
   el.replaceChildren(

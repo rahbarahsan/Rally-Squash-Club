@@ -25,6 +25,7 @@ import { Sound } from './audio.js';
 import { Controls } from './input.js';
 import { Hud } from './hud.js';
 import { MatchSession } from './match.js';
+import { HALVES, howTo, keyName } from './keys.js';
 import { phone, touchFirst } from './platform.js';
 import { Save } from './save.js';
 import * as screens from './screens.js';
@@ -205,8 +206,35 @@ class App {
   useDevice(kind) {
     this.device = kind;
     this.root.dataset.device = kind;
-    this.hud.setDevice(kind, this.settings.keys);
+    this.hud.setDevice(kind, this.labels);
     this.session?.frameCourt?.();
+  }
+
+  /** What a player is holding, for telling them how to do something. */
+  hands(seat = 0) {
+    const kind = this.controls.seats[seat] || 'all';
+    const { keys, mouse } = this.settings;
+    if (kind === 'all')
+      return { device: this.device, keys, mouse: mouse !== 'off' };
+    const half = HALVES[kind];
+    if (half) return { device: 'keys', keys: half, mouse: false };
+    const device = kind.startsWith('pad') ? 'pad' : kind;
+    return device === 'mouse'
+      ? { device: 'keys', keys, mouse: true, only: true }
+      : { device, keys, mouse: false };
+  }
+  /** "Press ↑", "Swipe up" or "Flick the right stick up". */
+  howTo(shot, seat = 0) {
+    return howTo(shot, this.hands(seat));
+  }
+  get labels() {
+    return [0, 1].map((seat) => {
+      const { device, keys, only } = this.hands(seat);
+      if (device === 'touch') return { focus: 'Focus', let: '' };
+      if (device === 'pad') return { focus: 'LB', let: 'RB' };
+      if (only) return { focus: 'Right button', let: '' };
+      return { focus: keyName(keys.focus), let: keyName(keys.let) };
+    });
   }
 
   // ----------------------------------------------------------------------- every frame

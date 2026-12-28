@@ -7,14 +7,15 @@ import {
   RACKETS,
   TRAILS,
 } from '../core/gear.js';
+import { KEYS } from './keys.js';
 
 const KEY = 'rally-squash-club-4';
 export const DEFAULTS = {
-  version: 4,
+  version: 5,
   intro: false,
   settings: {
     footwork: 'auto',
-    mouse: 'hold',
+    mouse: 'off',
     swipeSize: 1,
     hand: 'right',
     camera: 'court',
@@ -35,19 +36,7 @@ export const DEFAULTS = {
     crowd: 0.8,
     music: 0.55,
     rumble: true,
-    keys: {
-      up: 'KeyW',
-      left: 'KeyA',
-      down: 'KeyS',
-      right: 'KeyD',
-      drive: 'KeyJ',
-      drop: 'KeyK',
-      lob: 'KeyL',
-      boast: 'KeyI',
-      kill: 'KeyU',
-      focus: 'Space',
-      let: 'KeyE',
-    },
+    keys: { ...KEYS },
   },
   wardrobe: { ...DEFAULT_WARDROBE },
   owned: { kit: [], racket: [], trail: [], extra: [] },
@@ -99,6 +88,9 @@ export class Save {
     } catch {}
     this.fresh = !saved;
     this.data = mend(saved);
+    // Version 5 made keys the normal way to play on a computer.
+    if (saved && !(saved.version >= 5)) this.data.settings.mouse = 'off';
+    this.data.version = DEFAULTS.version;
   }
   write() {
     clearTimeout(this.timer);

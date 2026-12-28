@@ -55,7 +55,7 @@ export class DrillSession extends Play {
       drill: setup.daily ? 'Daily Ten' : setup.drill?.name || 'First swings',
       solo: true,
       device: app.device,
-      keys: this.settings.keys,
+      labels: app.labels,
     });
     this.hud.drillState(0, [], this.total || 0);
     this.controls.setMode('play');
@@ -68,7 +68,9 @@ export class DrillSession extends Play {
     this.stage.setZones(this.zones);
     this.hud.showHint(
       drill
-        ? drill.note
+        ? [drill.shot && `${this.app.howTo(drill.shot)}.`, drill.note]
+            .filter(Boolean)
+            .join(' ')
         : 'Land each ball in the ring. Everyone gets the same ten today.',
       drill?.swipe,
     );
@@ -185,9 +187,7 @@ export class WallSession extends DrillSession {
   opening() {
     this.stage.setZones([]);
     this.hud.showHint(
-      this.app.device === 'keys'
-        ? 'Press ↑, or hold the mouse and flick up, to serve'
-        : 'Swipe up to serve, then keep it going',
+      `${this.app.howTo('drive')} to serve, then keep it going`,
       'up',
     );
     this.controls.arm(0);
@@ -226,66 +226,43 @@ export class WallSession extends DrillSession {
 /** Six short steps. Each repeats until it is done, then the next begins. */
 export const LESSON = [
   {
-    say: {
-      touch: 'Swipe up',
-      keys: 'Hold the mouse button and flick up, or press ↑',
-      pad: 'Flick the right stick up',
-    },
+    shot: 'drive',
     why: 'That is a drive: deep, down your own side.',
     swipe: 'up',
     want: (e) => ['drive', 'cross'].includes(e.shot),
     tempo: 0.66,
   },
   {
-    say: {
-      touch: 'Swipe up and across',
-      keys: 'Flick up and across, or press ↑ with ← or →',
-      pad: 'Flick up and across',
-    },
+    shot: 'cross',
     why: 'A crosscourt. It makes them turn and run.',
     swipe: 'angle',
     want: (e) => e.shot === 'cross',
     tempo: 0.7,
   },
   {
-    say: {
-      touch: 'Swipe down',
-      keys: 'Flick down, or press ↓',
-      pad: 'Flick down',
-    },
-    why: 'A drop: soft and short. Chop hard for a kill.',
+    shot: 'drop',
+    why: 'A drop: soft and short. A harder one is a kill.',
     swipe: 'down',
     want: (e) => ['drop', 'kill'].includes(e.shot),
     tempo: 0.72,
   },
   {
-    say: {
-      touch: 'Scoop: down, then up',
-      keys: 'Flick down then up, or press Shift and ↑',
-      pad: 'Flick down, then up',
-    },
+    shot: 'lob',
     why: 'A lob goes over everyone and buys you time.',
     swipe: 'scoop',
     want: (e) => e.shot === 'lob',
     tempo: 0.72,
   },
   {
-    say: {
-      touch: 'Swipe into the near side wall',
-      keys: 'Flick towards the near side wall, or press ← or →',
-      pad: 'Flick towards the near side wall',
-    },
+    shot: 'boast',
     why: 'A boast: side wall first, then the front.',
     swipe: 'side',
     want: (e) => ['boast', 'kill'].includes(e.shot),
     tempo: 0.74,
   },
   {
-    say: {
-      touch: 'Now time it. Swipe as the ring turns green',
-      keys: 'Now time it. Flick as the ring turns green',
-      pad: 'Now time it. Flick as the ring turns green',
-    },
+    shot: 'drive',
+    when: 'as the ring turns green',
     why: 'Perfect timing hits harder and fills your two yellow dots.',
     swipe: 'up',
     want: (e) => e.grade === 'perfect',
@@ -318,8 +295,8 @@ export class LessonSession extends DrillSession {
     this.live = null;
     this.judged = false;
     this.game.tempo = s.tempo * this.settings.tempo;
-    const say = s.say[this.app.device] || s.say.touch;
-    this.hud.showHint(say, s.swipe);
+    const say = this.app.howTo(s.shot);
+    this.hud.showHint(s.when ? `Now time it. ${say} ${s.when}` : say, s.swipe);
     const side = this.step % 2 ? -1 : 1;
     // Let the words land before the first ball does.
     this.later(this.tries ? 0.3 : 1.5, () => {
