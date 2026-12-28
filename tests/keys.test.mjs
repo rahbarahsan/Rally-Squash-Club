@@ -6,6 +6,7 @@ import {
   KEY_GROUPS,
   capsFor,
   howTo,
+  howToAim,
   keyName,
 } from '../src/app/keys.js';
 
@@ -26,7 +27,7 @@ test('every shot is explained in the words of the device in hand', () => {
   const keys = { ...KEYS, swipeUp: 'KeyT' };
   for (const shot of SHOTS) {
     const typed = howTo(shot, { device: 'keys', keys });
-    assert.match(typed, /^(Press|Hold) \[/, 'names a key');
+    assert.match(typed, /^(Press|Hold|Tap) \[/, 'names a key');
     assert.doesNotMatch(typed, /[Ss]wipe|mouse|stick/);
     assert.match(howTo(shot, { device: 'touch', keys }), /Swipe|Scoop|Chop/);
     assert.match(howTo(shot, { device: 'pad', keys }), /Flick|Snap/);
@@ -35,8 +36,18 @@ test('every shot is explained in the words of the device in hand', () => {
   assert.equal(howTo('drive', { device: 'keys', keys }), 'Press [T]');
   assert.equal(
     howTo('cross', { device: 'keys', keys: KEYS }),
-    'Press [↑] with [←] or [→]',
+    'Hold [←] or [→] and press [↑]',
   );
+  assert.equal(
+    howTo('cross', { device: 'keys', keys: KEYS }, -1),
+    'Hold [→] and press [↑]',
+    'a ball on the left crosses to the right',
+  );
+  assert.equal(
+    howTo('boast', { device: 'keys', keys: KEYS }, -1),
+    'Tap [←], towards the near side wall',
+  );
+  assert.match(howToAim({ ...KEYS, swipeLeft: 'KeyF' }), /\[F\] or \[→\]/);
   assert.equal(
     howTo('lob', { device: 'keys', keys: KEYS }),
     'Hold [Shift] and press [↑]',

@@ -48,8 +48,8 @@ export const KEY_GROUPS = [
     {
       swipeUp: 'Drive',
       swipeDown: 'Drop',
-      swipeLeft: 'Left',
-      swipeRight: 'Right',
+      swipeLeft: 'Aim left',
+      swipeRight: 'Aim right',
       hard: 'Hold for lob or kill',
       focus: 'Focus',
       let: 'Ask for a let',
@@ -125,13 +125,13 @@ const FLICK = {
   kill: 'Chop down hard',
   boast: 'Flick towards the near side wall',
 };
-/** The keys for a shot, in the order they are pressed: [['↑'], ['←', '→']]. */
+/** The keys for a shot, in the order they are pressed: [['←', '→'], ['↑']]. */
 export function capsFor(shot, keys) {
   const n = (k) => keyName(keys[k]);
   const across = [n('swipeLeft'), n('swipeRight')];
   return {
     drive: [[n('swipeUp')]],
-    cross: [[n('swipeUp')], across],
+    cross: [across, [n('swipeUp')]],
     drop: [[n('swipeDown')]],
     lob: [[n('hard')], [n('swipeUp')]],
     kill: [[n('hard')], [n('swipeDown')]],
@@ -140,17 +140,24 @@ export function capsFor(shot, keys) {
 }
 /**
  * How to play a shot, in words for the device in hand. Keys come in [square brackets]
- * so they can be drawn as keys. `hands` is { device, keys, mouse }.
+ * so they can be drawn as keys. `hands` is { device, keys, mouse }. `side` is the side
+ * the ball is on, -1 or 1, when it is known: then only the right direction is named.
  */
-export function howTo(shot, { device, keys, mouse }) {
+export function howTo(shot, { device, keys, mouse }, side = 0) {
   if (device === 'touch') return TOUCH[shot];
   if (device === 'pad') return PAD[shot];
   if (mouse) return FLICK[shot];
+  const way = { cross: -side, boast: side }[shot];
   const caps = capsFor(shot, keys).map((set) =>
-    set.map((k) => `[${k}]`).join(' or '),
+    (way && set.length > 1 ? [set[way > 0 ? 1 : 0]] : set)
+      .map((k) => `[${k}]`)
+      .join(' or '),
   );
-  if (shot === 'lob' || shot === 'kill')
-    return `Hold ${caps[0]} and press ${caps[1]}`;
-  if (shot === 'boast') return `Press ${caps[0]}, towards the near side wall`;
-  return `Press ${caps.join(' with ')}`;
+  if (shot === 'boast') return `Tap ${caps[0]}, towards the near side wall`;
+  return caps[1] ? `Hold ${caps[0]} and press ${caps[1]}` : `Press ${caps[0]}`;
+}
+/** How somebody with keys sends any shot to either side. Swipes already point there. */
+export function howToAim(keys) {
+  const [l, r] = ['swipeLeft', 'swipeRight'].map((k) => keyName(keys[k]));
+  return `Hold [${l}] or [${r}] with any shot to send it to that side.`;
 }

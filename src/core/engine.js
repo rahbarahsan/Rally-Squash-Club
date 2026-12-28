@@ -312,6 +312,8 @@ export class SquashGame {
   /**
    * Ask a player to hit `{ type, x, power }`. `x` runs -1 (left wall) to 1. The
    * swing fires at the best moment; how close the request was to it sets quality.
+   * `ago` is how many seconds back it was really made, for controls that had to wait
+   * to be sure what was meant.
    */
   intend(id, intent) {
     if (this.paused) return false;
@@ -338,12 +340,13 @@ export class SquashGame {
       return false;
     }
     const b = this.ball;
+    const at = this.elapsed - (intent.ago || 0);
     p.queue = {
       type: intent.type || 'drive',
       x: intent.x,
       power: intent.power ?? 0.6,
-      at: this.elapsed,
-      late: p.peakAt === null ? 0 : this.elapsed - p.peakAt,
+      at,
+      late: p.peakAt === null ? 0 : Math.max(0, at - p.peakAt),
     };
     // Swiping before the bounce asks for a volley, if the ball is there to take.
     p.volley = b.bounces === 0;

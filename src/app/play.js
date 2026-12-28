@@ -80,11 +80,12 @@ export class Play {
     const g = this.game;
     const f = g.forecast(seat);
     const x = f ? f.x : g.ball.x;
-    return shotFromSwipe({
+    const shot = shotFromSwipe({
       ...swipe,
       side: sideOf(x),
       centre: Math.abs(x) < 0.75,
     });
+    return { ...shot, ago: swipe.ago };
   }
   gesture(seat, swipe) {
     if (this.blocked) return;
@@ -110,7 +111,7 @@ export class Play {
     this.used?.(seat, { type });
   }
   preview(seat, swipe) {
-    this.asked[seat] = swipe ? this.intent(seat, swipe) : null;
+    this.asked[seat] = swipe;
   }
   focus(seat) {
     if (!this.blocked && !this.game.activateFocus(seat)) this.sound.no();
@@ -231,8 +232,9 @@ export class Play {
       if (this.settings.guides) ui.landing = this.landing;
     }
     // In a two-player match the aim stays secret.
-    if (seats.length === 1 && this.settings.guides && this.asked[me]) {
-      const plan = g.shotPreview(me, this.asked[me]);
+    const asking = this.asked[me] && !p.queue && !p.strike;
+    if (seats.length === 1 && this.settings.guides && asking) {
+      const plan = g.shotPreview(me, this.intent(me, this.asked[me]));
       if (plan) {
         ui.path = plan.points;
         ui.target = plan.landing || plan.target;

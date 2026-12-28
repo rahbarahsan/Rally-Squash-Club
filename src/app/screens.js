@@ -33,12 +33,20 @@ import {
   fill,
   h,
   levelRow,
+  rich,
   squash,
   stepRow,
   svg,
 } from './dom.js';
 import { swipeGlyph } from './hud.js';
-import { HALVES, KEYS, KEY_GROUPS, capsFor, keyName } from './keys.js';
+import {
+  HALVES,
+  KEYS,
+  KEY_GROUPS,
+  capsFor,
+  howToAim,
+  keyName,
+} from './keys.js';
 import { VERSION, fullscreen, playLink, share, turning } from './platform.js';
 
 const stars = (list) =>
@@ -73,14 +81,14 @@ const KINDS = [
   ['chop', 'Kill', 'kill'],
   ['side', 'Boast', 'boast'],
 ];
-/** The keys for a shot, drawn as keys: ↑ with ← or →. */
+/** The keys for a shot, drawn as keys: ← or → + ↑. */
 const caps = (shot, keys) =>
   h(
     'span.caps',
     {},
     capsFor(shot, keys).map((set, i) => [
       i ? h('i', {}, '+') : null,
-      set.map((k) => h('kbd', {}, k)),
+      set.flatMap((k, j) => [j ? h('i', {}, 'or') : null, h('kbd', {}, k)]),
     ]),
   );
 /** True for somebody playing with keys rather than drawing their shots. */
@@ -103,6 +111,7 @@ const grammar = (app) => {
         h('figcaption', {}, name),
       ),
     ),
+    typed ? h('p', {}, rich(howToAim(keys))) : null,
   );
 };
 /** A line that says how sharing went, and the action that does it. */
@@ -1109,6 +1118,13 @@ export function settings(app, { from = 'home', over = false } = {}) {
       board,
       KEY_GROUPS.map(([title, names]) => [
         h('h3', {}, title),
+        names.swipeLeft
+          ? h(
+              'p.aside',
+              {},
+              rich(`${howToAim(s.keys)} A quick tap on its own plays a boast.`),
+            )
+          : null,
         h(
           'div.keys',
           {},
@@ -1188,11 +1204,7 @@ export function settings(app, { from = 'home', over = false } = {}) {
       ? null
       : group(
           'Keys',
-          h(
-            'p',
-            {},
-            'Press one, then the key you would rather use. Press two directions together for an angle.',
-          ),
+          h('p', {}, 'Press one, then the key you would rather use.'),
           board,
         ),
     group(

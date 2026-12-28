@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.2.0
+
+- On a keyboard, hold `←` or `→` with any shot to send it to that side. The two keys no longer have to land at the same instant, and a dotted line shows where the ball will go. A quick tap on its own is still a boast.
+- Shots played with keys are judged by when the key went down, not by when the game had understood it.
+- The first lesson names the exact keys for the ball in front of you.
+
 ## 4.1.0
 
 - Quick match offers every rival and every court from the start, sorted by level.

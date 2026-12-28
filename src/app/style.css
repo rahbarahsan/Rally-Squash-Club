@@ -1139,6 +1139,10 @@ pre {
 .grammar figcaption {
   font-weight: 600;
 }
+.grammar p {
+  grid-column: 1 / -1;
+  margin-top: 4px;
+}
 
 /* ------------------------------------------------------------------------ in play */
 .hud {

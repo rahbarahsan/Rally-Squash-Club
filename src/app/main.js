@@ -303,8 +303,8 @@ class App {
       : { device, keys, mouse: false };
   }
   /** "Press ↑", "Swipe up" or "Flick the right stick up". */
-  howTo(shot, seat = 0) {
-    return howTo(shot, this.hands(seat));
+  howTo(shot, seat = 0, side = 0) {
+    return howTo(shot, this.hands(seat), side);
   }
   get labels() {
     return [0, 1].map((seat) => {

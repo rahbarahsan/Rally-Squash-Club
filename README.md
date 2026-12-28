@@ -8,16 +8,18 @@ Squash with real footwork. Draw the shot with your thumb, or play it with a key 
 
 ## How to play
 
-| Shot       | Touch                         | Keyboard            | Gamepad (right stick) |
-| ---------- | ----------------------------- | ------------------- | --------------------- |
-| Drive      | Swipe up                      | `↑`                 | Flick up              |
-| Crosscourt | Swipe up and across           | `↑` with `←` or `→` | Flick up and across   |
-| Lob        | Scoop: down, then up          | `Shift` + `↑`       | Down, then up         |
-| Drop       | Swipe down                    | `↓`                 | Flick down            |
-| Kill       | Chop down hard                | `Shift` + `↓`       | Snap down             |
-| Boast      | Swipe into the near side wall | `←` or `→`          | Flick sideways        |
+| Shot       | Touch                         | Keyboard             | Gamepad (right stick) |
+| ---------- | ----------------------------- | -------------------- | --------------------- |
+| Drive      | Swipe up                      | `↑`                  | Flick up              |
+| Crosscourt | Swipe up and across           | Hold `←` or `→`, `↑` | Flick up and across   |
+| Lob        | Scoop: down, then up          | `Shift` + `↑`        | Down, then up         |
+| Drop       | Swipe down                    | `↓`                  | Flick down            |
+| Kill       | Chop down hard                | `Shift` + `↓`        | Snap down             |
+| Boast      | Swipe into the near side wall | Tap `←` or `→`       | Flick sideways        |
 
 Play your shot as the ring closes on the ball. The closer you are to the moment, the harder and straighter it goes. Your feet find the ball by themselves unless you ask to steer.
+
+On a keyboard, hold `←` or `→` with any shot to send it to that side: a dotted line shows where it will go. Without a direction the ball goes down the wall it is already near.
 
 Every key can be changed in Settings. There is also one key for each shot (`J` `K` `L` `I` `U`), and the mouse can draw shots if you switch it on.
 

@@ -295,9 +295,9 @@ export class LessonSession extends DrillSession {
     this.live = null;
     this.judged = false;
     this.game.tempo = s.tempo * this.settings.tempo;
-    const say = this.app.howTo(s.shot);
-    this.hud.showHint(s.when ? `Now time it. ${say} ${s.when}` : say, s.swipe);
     const side = this.step % 2 ? -1 : 1;
+    const say = this.app.howTo(s.shot, 0, side);
+    this.hud.showHint(s.when ? `Now time it. ${say} ${s.when}` : say, s.swipe);
     // Let the words land before the first ball does.
     this.later(this.tries ? 0.3 : 1.5, () => {
       this.game.noBall = false;

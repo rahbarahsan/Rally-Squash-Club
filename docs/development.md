@@ -50,7 +50,7 @@ npm run motion                                               # what jerks, and w
 
 ### Controls (`app/input.js`, `app/keys.js`)
 
-Touch, mouse, keys and sticks all end up as the same gesture. `keys.js` holds the default keys, the two halves of a shared keyboard, and `howTo(shot, hands)`, which describes a shot in the words of whatever is in the player's hands. Hints should always go through it.
+Touch, mouse, keys and sticks all end up as the same gesture. `keys.js` holds the default keys, the two halves of a shared keyboard, and `howTo(shot, hands)`, which describes a shot in the words of whatever is in the player's hands. Hints should always go through it. A direction key is held to aim: it hits nothing until a shot key joins it, and only counts as a shot (a boast) if it is let go at once. Because the game sometimes has to wait to be sure, a gesture carries `ago`, the seconds since the key really went down.
 
 ### Keeping up to speed (`view/governor.js`)
 

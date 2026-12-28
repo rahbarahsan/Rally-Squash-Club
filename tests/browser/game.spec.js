@@ -1,6 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { KEY, enter, listen, quickMatch, takeClock } from './helpers.js';
 
+/** What shows when something that is not text is written on the screen. */
+const GARBAGE = /\[object|undefined|NaN|null/;
+
 test('opens at the clubhouse and every screen fits the window', async ({
   page,
 }) => {
@@ -26,6 +29,7 @@ test('opens at the clubhouse and every screen fits the window', async ({
     'locker',
     'records',
     'settings',
+    'welcome',
   ]) {
     await page.evaluate((n) => globalThis.app.show(n), name);
     await expect(page.locator('.layer button').first()).toBeVisible();
@@ -50,6 +54,7 @@ test('opens at the clubhouse and every screen fits the window', async ({
         ),
     );
     expect(bad, name).toEqual([]);
+    await expect(page.locator('.layer'), name).not.toContainText(GARBAGE);
   }
   expect(problems).toEqual([]);
 });
@@ -184,6 +189,7 @@ test('pausing stops everything and carrying on resumes it', async ({
   await quickMatch(page);
   await page.getByRole('button', { name: 'Pause' }).click();
   await expect(page.getByRole('heading', { name: 'Paused' })).toBeVisible();
+  await expect(page.locator('.layer')).not.toContainText(GARBAGE);
   const [before, after] = await page.evaluate(() => {
     const g = globalThis.app.session.game;
     const a = g.elapsed;
@@ -310,6 +316,81 @@ test('keys can be changed, and the new key plays the shot', async ({
     return globalThis.app.session.game.phase;
   });
   expect(served).toBe('rally');
+});
+
+test('a held direction aims any shot, and a tap on its own is a boast', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, 'needs a keyboard');
+  await enter(page);
+  await quickMatch(page);
+  await page.evaluate(() => {
+    const s = globalThis.app.session;
+    globalThis.asked = [];
+    s.gesture = (seat, g) =>
+      globalThis.asked.push(
+        [
+          g.scoop
+            ? 'lob'
+            : g.power === 1
+              ? 'kill'
+              : g.power < 0.5
+                ? 'drop'
+                : '',
+          Math.abs(g.angle) === 90 ? 'boast' : '',
+          g.angle === 0 || g.angle === 180
+            ? 'straight'
+            : g.angle < 0
+              ? 'left'
+              : 'right',
+        ]
+          .filter(Boolean)
+          .join(' '),
+      );
+    s.shot = (seat, { type, x }) => globalThis.asked.push(`${type} ${x}`);
+  });
+  const said = async () => {
+    await page.waitForTimeout(110);
+    return page.evaluate(() => globalThis.asked.splice(0));
+  };
+  const { keyboard } = page;
+
+  // Held for as long as you like, whichever way you play the shot.
+  await keyboard.down('ArrowLeft');
+  await page.waitForTimeout(400);
+  expect(await said(), 'aiming alone hits nothing').toEqual([]);
+  expect(
+    await page.evaluate(() => globalThis.app.session.asked[0].angle),
+  ).toBeLessThan(0);
+  await keyboard.press('ArrowUp');
+  await keyboard.press('ArrowDown');
+  await keyboard.press('KeyL');
+  await keyboard.down('ShiftLeft');
+  await keyboard.press('ArrowUp');
+  await keyboard.press('ArrowDown');
+  await keyboard.up('ShiftLeft');
+  await keyboard.up('ArrowLeft');
+  expect(await said()).toEqual([
+    'left',
+    'drop left',
+    'lob -1',
+    'lob left',
+    'kill left',
+  ]);
+  expect(await page.evaluate(() => globalThis.app.session.asked[0])).toBe(null);
+
+  // The two keys may also land in the other order, almost together.
+  await keyboard.down('ArrowUp');
+  await keyboard.down('ArrowRight');
+  await keyboard.up('ArrowUp');
+  await keyboard.up('ArrowRight');
+  expect(await said()).toEqual(['right']);
+
+  await keyboard.press('ArrowUp');
+  expect(await said()).toEqual(['straight']);
+  await keyboard.press('ArrowRight', { delay: 60 });
+  expect(await said()).toEqual(['boast right']);
 });
 
 test('two people can share one keyboard', async ({ page, isMobile }) => {

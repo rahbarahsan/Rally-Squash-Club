@@ -16,7 +16,13 @@ const SWIPES = {
   swipeRight: [1, 0],
 };
 const SHOTS = ['drive', 'drop', 'lob', 'boast', 'kill'];
+/** How far from straight ahead a held direction points, in degrees. */
+const AIM = 37;
 const PAD_SHOTS = { 0: 'drive', 1: 'drop', 2: 'boast', 3: 'lob', 7: 'kill' };
+/** How long a shot key waits for a direction pressed at almost the same time, in ms. */
+const TOGETHER = 60;
+/** A direction let go sooner than this, with no shot, was a shot of its own. */
+const TAP = 260;
 const now = () => performance.now();
 
 export class Controls {
@@ -44,7 +50,7 @@ export class Controls {
     addEventListener('pointercancel', (e) => this.up(e, true));
     surface.addEventListener('contextmenu', (e) => e.preventDefault());
     addEventListener('keydown', (e) => this.keyDown(e));
-    addEventListener('keyup', (e) => this.keys.delete(this.code(e)));
+    addEventListener('keyup', (e) => this.keyUp(e));
     addEventListener('blur', () => this.release());
   }
   /**
@@ -81,6 +87,8 @@ export class Controls {
     this.fingers.clear();
     for (const c of this.chords || []) clearTimeout(c?.timer);
     this.chords = [null, null];
+    for (const a of this.aims || []) if (a) this.on.preview?.(a.seat, null);
+    this.aims = [null, null];
   }
   setMode(mode) {
     if (this.mode === mode) return;
@@ -296,42 +304,83 @@ export class Controls {
       this.using('keys');
       if (e.repeat || this.keys.has(code)) return;
       this.keys.add(code);
-      if (SWIPES[what]) this.addToChord(seat, SWIPES[what], keys);
+      if (what === 'swipeLeft' || what === 'swipeRight')
+        this.point(seat, code, keys);
+      else if (SWIPES[what]) this.press(seat, SWIPES[what][1], keys);
       else if (SHOTS.includes(what)) {
-        // A direction pressed with it says which way to send the ball.
-        const x = this.chords[seat]?.x || this.aim(keys);
-        clearTimeout(this.chords[seat]?.timer);
-        this.chords[seat] = null;
-        this.on.shot(seat, { type: what, x });
+        if (this.aims[seat]) this.aims[seat].used = true;
+        this.on.shot(seat, { type: what, x: this.aim(keys) || undefined });
+        this.showAim(seat, keys);
       } else if (what === 'focus') this.on.focus(seat);
       else if (what === 'let') this.on.let(seat);
       return;
     }
   }
-  /** Wait a moment for a second key, so that up and left can be one swipe. */
-  addToChord(seat, [x, y], keys) {
-    const c = (this.chords[seat] ||= { x: 0, y: 0, hard: false });
-    c.x += x;
-    c.y += y;
-    c.hard ||= this.keys.has(keys.hard);
-    clearTimeout(c.timer);
-    c.timer = setTimeout(() => this.playChord(seat), 48);
+  keyUp(e) {
+    const code = this.code(e);
+    this.keys.delete(code);
+    for (const { seat, keys } of this.typists) {
+      if (code !== keys.swipeLeft && code !== keys.swipeRight) continue;
+      const a = this.aims[seat];
+      if (a?.code === code) {
+        this.aims[seat] = null;
+        // Let go at once without a shot: into the near side wall, or across court.
+        if (!a.used && now() - a.at < TAP)
+          this.play(seat, { x: a.x, y: 0, at: a.at });
+      }
+      this.showAim(seat, keys);
+    }
   }
+  /** A direction is held to aim with, so nothing is hit until something else happens. */
+  point(seat, code, keys) {
+    const x = this.aim(keys);
+    const waiting = this.chords[seat];
+    this.aims[seat] = { seat, code, x, at: now(), used: !!waiting || !x };
+    if (waiting) this.playChord(seat);
+    else this.showAim(seat, keys);
+  }
+  /** Up or down. If a direction is held it goes that way, if not it waits a moment for one. */
+  press(seat, y, keys) {
+    clearTimeout(this.chords[seat]?.timer);
+    const c = { y, keys, at: now(), hard: this.keys.has(keys.hard) };
+    this.chords[seat] = c;
+    if (this.aim(keys)) this.playChord(seat);
+    else c.timer = setTimeout(() => this.playChord(seat), TOGETHER);
+  }
+  /** Which way the held keys point: -1, 1, or 0 for neither or both. */
   aim(keys) {
     const l = this.keys.has(keys.left) || this.keys.has(keys.swipeLeft);
     const r = this.keys.has(keys.right) || this.keys.has(keys.swipeRight);
-    return l === r ? undefined : l ? -1 : 1;
+    return r - l;
+  }
+  /** Mark where the ball would go for as long as a direction is held. */
+  showAim(seat, keys) {
+    const x = this.aim(keys);
+    this.on.preview?.(
+      seat,
+      x ? { angle: x * AIM, power: 0.66, scoop: false, length: 1 } : null,
+    );
   }
   playChord(seat) {
     const c = this.chords[seat];
     this.chords[seat] = null;
-    if (!c || this.mode !== 'play' || (!c.x && !c.y)) return;
-    const up = c.y < 0;
+    if (!c) return;
+    clearTimeout(c.timer);
+    if (this.aims[seat]) this.aims[seat].used = true;
+    c.hard ||= this.keys.has(c.keys.hard);
+    this.play(seat, { ...c, x: this.aim(c.keys) });
+    this.showAim(seat, c.keys);
+  }
+  /** Turn keys into the swipe they stand for. */
+  play(seat, { x, y, hard, at }) {
+    if (this.mode !== 'play' || (!x && !y)) return;
+    const up = y < 0;
     const gesture = {
-      angle: (Math.atan2(c.x * (up ? 0.75 : 1), -c.y) * 180) / Math.PI,
-      power: c.y > 0 ? (c.hard ? 1 : 0.3) : 0.66,
-      scoop: up && c.hard,
+      angle: up ? x * AIM : (Math.atan2(x, -y) * 180) / Math.PI,
+      power: y > 0 ? (hard ? 1 : 0.3) : 0.66,
+      scoop: up && !!hard,
       length: 1,
+      ago: (now() - at) / 1000,
     };
     this.on.trail?.(seat, gesture, 'key');
     this.on.gesture(seat, gesture);

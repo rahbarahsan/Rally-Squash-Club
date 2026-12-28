@@ -14,7 +14,7 @@ export function h(tag, props = {}, ...kids) {
       el[k] = v;
     else el.setAttribute(k, v === true ? '' : v);
   }
-  for (const kid of kids.flat(3))
+  for (const kid of kids.flat(Infinity))
     if (kid !== null && kid !== undefined && kid !== false) el.append(kid);
   return el;
 }
@@ -26,7 +26,9 @@ export const rich = (text) =>
 /** Replace an element's contents, skipping anything left empty. */
 export function fill(el, ...kids) {
   el.replaceChildren(
-    ...kids.flat(3).filter((k) => k !== null && k !== undefined && k !== false),
+    ...kids
+      .flat(Infinity)
+      .filter((k) => k !== null && k !== undefined && k !== false),
   );
   return el;
 }
