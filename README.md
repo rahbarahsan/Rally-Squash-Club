@@ -1,5 +1,9 @@
 # Rally Squash Club
 
+[![Two players on a blue glass court, one lunging to reach the ball](public/share.jpg)](https://rahbarahsan.github.io/Rally-Squash-Club/)
+
+**[Play it in your browser](https://rahbarahsan.github.io/Rally-Squash-Club/)**, on a phone or a computer. It is free, with nothing to install.
+
 Squash with real footwork. Draw the shot with your thumb, or play it with a key or two, and your player runs, steps in and hits it. Climb a ladder of twenty-one rivals through seven clubs, from a cellar with a rubber plant to the World Final.
 
 ## How to play

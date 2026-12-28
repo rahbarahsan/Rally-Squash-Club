@@ -15,6 +15,7 @@ A new game, rebuilt from the ground up. The previous version is in the history b
 - Courtside, close and television cameras; replays; every sound and piece of music generated in code.
 - Settings for footwork, swipe length, left hand, text size, ball colour, game speed, camera shake, slow motion, lets and dives.
 - Installs to a phone's home screen, and plays without a connection once it has been opened.
+- A picture and a line of text appear when the link is pasted into a chat or a post.
 
 ## 3.1.0 - 2026-11-07
 

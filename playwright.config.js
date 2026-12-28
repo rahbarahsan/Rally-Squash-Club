@@ -8,6 +8,8 @@ export default defineConfig({
   use: {
     baseURL: 'http://127.0.0.1:8123',
     screenshot: 'only-on-failure',
+    // Tests draw in software, so the picture is kept small. The layout is not.
+    deviceScaleFactor: 0.4,
     // The page has a strict content policy; the test helpers evaluate code in it.
     bypassCSP: true,
     serviceWorkers: 'block',
@@ -39,6 +41,8 @@ export default defineConfig({
     },
     {
       name: 'phone-sideways',
+      // Only what turning the phone can change; the rest is covered above.
+      grep: /fits the window|share a screen/,
       use: {
         viewport: { width: 844, height: 390 },
         isMobile: true,

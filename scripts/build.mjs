@@ -124,7 +124,7 @@ ${boot}
   await writeFile(
     resolve(output, 'sw.js'),
     `const CACHE = 'rally-${id}';
-const FILES = ${JSON.stringify(['./', ...files.filter((f) => !f.endsWith('.md'))])};
+const FILES = ${JSON.stringify(['./', ...files.filter((f) => !/\.md$|^share\.jpg$/.test(f))])};
 addEventListener('install', (e) =>
   e.waitUntil(
     caches.open(CACHE).then((c) =>
