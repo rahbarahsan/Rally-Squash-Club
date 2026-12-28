@@ -1,75 +1,239 @@
-import { test, expect } from '@playwright/test';
-test('asset failure preserves a playable fallback', async ({ page }) => {
-  await page.route('**/models/athlete.glb*', (route) => route.abort());
-  await page.goto('/');
-  await page.locator('#start').click();
-  await expect(page.locator('#error')).toBeHidden();
-  await page.evaluate(() => document.querySelector('#touch-hit').click());
-  await expect(page.locator('#rally-count')).not.toHaveText('00');
-});
-test('joystick cancellation clears movement and ignores another pointer', async ({
+import { expect, test } from '@playwright/test';
+import { KEY, enter, listen, quickMatch, takeClock } from './helpers.js';
+
+test('opens at the clubhouse and every screen fits the window', async ({
   page,
-  isMobile,
 }) => {
-  test.skip(!isMobile, 'Desktop uses keyboard movement.');
-  await page.goto('/');
-  await page.locator('summary').first().click();
-  await page.locator('#movement').selectOption('manual');
-  await page.locator('#start').click();
-  await page.evaluate(() => {
-    const j = document.querySelector('#joystick');
-    j.setPointerCapture = () => {};
-    j.dispatchEvent(
-      new PointerEvent('pointerdown', {
-        pointerId: 1,
-        clientX: 100,
-        clientY: 200,
-      }),
-    );
-    j.dispatchEvent(new PointerEvent('pointercancel', { pointerId: 2 }));
+  const problems = listen(page);
+  await enter(page, {
+    ladder: { marjorie: { stars: [true, true, true], won: 1, lost: 0 } },
+    dots: 400,
   });
-  await expect(page.locator('#joystick-knob')).not.toHaveAttribute('style', '');
-  await page.evaluate(() =>
-    document
-      .querySelector('#joystick')
-      .dispatchEvent(new PointerEvent('pointercancel', { pointerId: 1 })),
-  );
-  await expect(page.locator('#joystick-knob')).toHaveAttribute('style', '');
+  await expect(
+    page.getByRole('navigation', { name: 'Main menu' }),
+  ).toBeVisible();
+  const { width } = page.viewportSize();
+  for (const name of [
+    'ladder',
+    'quick',
+    'versus',
+    'training',
+    'daily',
+    'locker',
+    'records',
+    'settings',
+  ]) {
+    await page.evaluate((n) => globalThis.app.show(n), name);
+    const el = page.locator('.layer > *').first();
+    await expect(el).toBeVisible();
+    const wide = await page.evaluate(
+      () => document.documentElement.scrollWidth,
+    );
+    expect(wide, `${name} scrolls sideways`).toBeLessThanOrEqual(width);
+    // Everything that can be pressed is inside the window and has a name.
+    const bad = await page.evaluate(() =>
+      [...document.querySelectorAll('.layer button')]
+        .filter((b) => b.offsetParent)
+        .map((b) => ({
+          r: b.getBoundingClientRect(),
+          name: (b.textContent || b.getAttribute('aria-label') || '').trim(),
+        }))
+        .filter(
+          ({ r, name: n }) => r.left < -1 || r.right > innerWidth + 1 || !n,
+        )
+        .map(
+          ({ name: n, r }) =>
+            `${n || '(no name)'} at ${Math.round(r.left)} to ${Math.round(r.right)}`,
+        ),
+    );
+    expect(bad, name).toEqual([]);
+  }
+  expect(problems).toEqual([]);
 });
-test('start, select without serving, serve, pause and restart', async ({
+
+test('a swipe serves, and the next swipe plays the shot it draws', async ({
   page,
   isMobile,
 }) => {
-  const errors = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/');
-  await expect(page.locator('#loading')).toHaveCount(0);
-  await page.locator('#start').click();
-  await page.locator('[data-shot="drop"]').click();
-  await expect(page.locator('#status-title')).toHaveText('Your serve');
-  await expect(page.locator('[data-shot="drop"]')).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
-  if (isMobile) await page.locator('#touch-hit').tap();
-  else await page.keyboard.press('Space');
-  await expect(page.locator('#rally-count')).not.toHaveText('00');
-  await page.locator('#pause').click();
-  await expect(page.locator('#pause-dialog')).toBeVisible();
-  await page.locator('#restart').click();
-  await expect(page.locator('#status-title')).toHaveText('Your serve');
-  expect(errors).toEqual([]);
+  const problems = listen(page);
+  await enter(page);
+  await quickMatch(page);
+  const { width, height } = page.viewportSize();
+  const swipe = async (dx, dy) => {
+    const [x, y] = [width * 0.6, height * 0.7];
+    if (isMobile) {
+      const cdp = await page.context().newCDPSession(page);
+      const send = (type, px, py) =>
+        cdp.send('Input.dispatchTouchEvent', {
+          type,
+          touchPoints: type === 'touchEnd' ? [] : [{ x: px, y: py }],
+        });
+      await send('touchStart', x, y);
+      for (let i = 1; i <= 5; i++)
+        await send('touchMove', x + (dx * i) / 5, y + (dy * i) / 5);
+      await send('touchEnd');
+    } else {
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + dx, y + dy, { steps: 5 });
+      await page.mouse.up();
+    }
+  };
+  await swipe(0, -120);
+  const served = await page.evaluate(() => {
+    globalThis.step(120);
+    return globalThis.app.session.game.lastHit;
+  });
+  expect(served).toBe(0);
+  // Run until the ball is on its way back to us and within reach, then swipe down for a drop.
+  await page.evaluate(() => {
+    const { game: g } = globalThis.app.session;
+    for (let i = 0; i < 600; i++) {
+      globalThis.step(1, null, false);
+      const f = g.forecast(0);
+      if (g.phase === 'ready' && g.server === 0)
+        g.intend(0, { type: 'serve', power: 0.5 });
+      if (
+        g.phase === 'rally' &&
+        g.turn === 0 &&
+        g.ball.frontHit &&
+        f?.reachable &&
+        f.t < 0.5
+      )
+        return;
+    }
+  });
+  await swipe(0, 110);
+  const shot = await page.evaluate(() => {
+    const { players } = globalThis.app.session.game;
+    return (
+      players[0].queue?.type ||
+      players[0].strike?.shot.type ||
+      globalThis.app.session.lastSwipe
+    );
+  });
+  expect(['drop', 'kill']).toContain(shot);
+  expect(problems).toEqual([]);
 });
-test('preferences persist and guide can be skipped', async ({ page }) => {
+
+test('pausing stops everything and carrying on resumes it', async ({
+  page,
+}) => {
+  await enter(page);
+  await quickMatch(page);
+  await page.getByRole('button', { name: 'Pause' }).click();
+  await expect(page.getByRole('heading', { name: 'Paused' })).toBeVisible();
+  const [before, after] = await page.evaluate(() => {
+    const g = globalThis.app.session.game;
+    const a = g.elapsed;
+    globalThis.step(30);
+    return [a, g.elapsed];
+  });
+  expect(after).toBe(before);
+  await page.getByRole('button', { name: 'Carry on' }).click();
+  await page.waitForFunction(() => !globalThis.app.session.paused);
+});
+
+test('a whole match ends on the result, and the ladder remembers it', async ({
+  page,
+}) => {
+  const problems = listen(page);
+  await enter(page);
+  await takeClock(page);
+  await page.evaluate(() =>
+    globalThis.app.startLadder(globalThis.app.save.next),
+  );
+  await page.waitForFunction(() => globalThis.app.session?.card);
+  const outcome = await page.evaluate(() => {
+    const { app } = globalThis;
+    const s = app.session;
+    s.hurry();
+    s.hurry();
+    for (let i = 0; i < 4000 && app.screenName !== 'result'; i++)
+      globalThis.step(
+        12,
+        () => {
+          const g = s.game;
+          if (g.phase === 'rally') g.award(0, 'Double bounce');
+          if (g.phase === 'ready')
+            g.intend(g.server, { type: 'serve', power: 0.5 });
+          if (s.replay) s.skip();
+        },
+        false,
+      );
+    return {
+      screen: app.screenName,
+      won: app.save.beaten('marjorie'),
+      dots: app.save.data.dots,
+    };
+  });
+  expect(outcome.screen).toBe('result');
+  expect(outcome.won).toBe(true);
+  expect(outcome.dots).toBeGreaterThan(0);
+  await expect(page.getByRole('heading', { name: 'You win' })).toBeVisible();
+  await page.evaluate(() => globalThis.app.save.flush());
+  const saved = await page.evaluate(
+    (k) => JSON.parse(localStorage.getItem(k)),
+    KEY,
+  );
+  expect(saved.ladder.marjorie.won).toBe(1);
+  expect(problems).toEqual([]);
+});
+
+test('two people share a screen, each half with its own thumb', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, 'needs a touchscreen');
+  await enter(page);
+  await takeClock(page);
+  await page.evaluate(() =>
+    globalThis.app.startVersus({
+      venue: 'club',
+      format: 'sprint',
+      seats: ['touch', 'touch'],
+      second: 'astrid',
+    }),
+  );
+  await page.waitForFunction(() => globalThis.app.session?.card);
+  await page.evaluate(() => {
+    const s = globalThis.app.session;
+    s.hurry();
+    s.hurry();
+    globalThis.asked = [];
+    const { gesture } = s;
+    s.gesture = (seat, g) => (
+      globalThis.asked.push(seat),
+      gesture.call(s, seat, g)
+    );
+    globalThis.step(5);
+  });
+  const { width, height } = page.viewportSize();
+  const cdp = await page.context().newCDPSession(page);
+  const thumbs = (k) => [
+    { id: 1, x: width * 0.25, y: height * 0.75 - 110 * k },
+    { id: 2, x: width * 0.75, y: height * 0.75 - 110 * k },
+  ];
+  await cdp.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: thumbs(0),
+  });
+  for (let i = 1; i <= 5; i++)
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      touchPoints: thumbs(i / 5),
+    });
+  await cdp.send('Input.dispatchTouchEvent', {
+    type: 'touchEnd',
+    touchPoints: [],
+  });
+  expect((await page.evaluate(() => globalThis.asked)).sort()).toEqual([0, 1]);
+});
+
+test('a download that fails says what to do', async ({ page }) => {
+  await page.route('**/models/athletes.bin', (r) => r.abort());
   await page.goto('/');
-  await page.locator('summary').first().click();
-  await page.locator('#left-handed').check();
-  await page.locator('#movement').selectOption('manual');
-  await page.reload();
-  await expect(page.locator('#app')).toHaveClass(/left-handed/);
-  await page.locator('summary').first().click();
-  await page.locator('#tutorial').click();
-  await expect(page.locator('#tutorial-card')).toBeVisible();
-  await page.locator('#tutorial-skip').click();
-  await expect(page.locator('#tutorial-card')).toBeHidden();
+  await expect(page.getByRole('status')).toContainText('did not load', {
+    timeout: 60000,
+  });
 });

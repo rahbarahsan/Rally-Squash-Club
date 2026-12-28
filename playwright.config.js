@@ -1,28 +1,36 @@
 import { defineConfig } from '@playwright/test';
+// Browser tests run against the test build, which exposes the running app.
 export default defineConfig({
   testDir: 'tests/browser',
   workers: 1,
-  timeout: 60000,
+  timeout: 180000,
+  expect: { timeout: 30000 },
   use: {
-    baseURL: 'http://127.0.0.1:8000',
+    baseURL: 'http://127.0.0.1:8123',
     screenshot: 'only-on-failure',
+    // The page has a strict content policy; the test helpers evaluate code in it.
+    bypassCSP: true,
+    serviceWorkers: 'block',
     launchOptions: {
+      // Set CHROME_PATH to use a browser that is already on the machine.
+      executablePath: process.env.CHROME_PATH || undefined,
       args: [
         '--use-gl=angle',
         '--use-angle=swiftshader',
         '--enable-unsafe-swiftshader',
+        '--ignore-gpu-blocklist',
       ],
     },
   },
   webServer: {
-    command: 'npm run dev',
-    url: 'http://127.0.0.1:8000',
+    command: 'node scripts/serve.mjs dist-test 8123',
+    url: 'http://127.0.0.1:8123',
     reuseExistingServer: !process.env.CI,
   },
   projects: [
-    { name: 'desktop', use: { viewport: { width: 1440, height: 900 } } },
+    { name: 'desktop', use: { viewport: { width: 1280, height: 720 } } },
     {
-      name: 'mobile',
+      name: 'phone',
       use: {
         viewport: { width: 390, height: 844 },
         isMobile: true,
@@ -30,7 +38,7 @@ export default defineConfig({
       },
     },
     {
-      name: 'landscape',
+      name: 'phone-sideways',
       use: {
         viewport: { width: 844, height: 390 },
         isMobile: true,

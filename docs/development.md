@@ -1,45 +1,64 @@
-# Development and release guide
+# Development guide
 
-## Architecture
+## Shape of the code
 
-`src/engine.js` owns physics, movement, scoring, shot quality, and AI. It has no browser dependencies. The game controller coordinates simulation events with the UI; input, tutorial state, audio, asset loading, camera framing, and dynamic trajectory buffers live in separate modules. Rendering reads simulation state; it cannot award points or change ball velocity.
+```
+src/core   the game itself: rules, ball, rivals, drills. No browser code.
+src/view   three.js: courts, athletes, camera, effects.
+src/app    screens, input, sound, saving, and the sessions that join core to view.
+```
 
-JavaScript source and vendored libraries live in `src/`; HTML, CSS, and runtime assets live in `public/`. The Node build validates its output path, rejects symlinks, clears only the project’s `dist/`, and copies source and public files into that generated directory. Never hand-edit or commit build output.
+`src/core` never imports from the other two, and lint gives it no browser globals. Everything in it can run in Node, which is how the tests and the balance report work.
 
-## Blender assets
+### The match (`core/engine.js`)
 
-Run Blender with `--background --python scripts/create-athlete.py`. The generator creates the editable `assets/blender/athlete.blend` and `public/models/athlete.glb`. Geometry and materials are original. Coordinates are specified in game space (metres, Y up) and converted to Blender Z up; glTF converts them back on export.
+`SquashGame.update(dt, inputs)` advances the match and queues events (`hit`, `bounce`, `swing`, `dive`, `lost`, `decision`, `point`, `game`, `over` and so on). `drainEvents()` hands them over once. Views and sounds react to events and read state; they never change it.
 
-The skin has named attachment bones for torso, head, neck, shorts, upper/lower arms, hands, thighs, shins, shoes, and racket. Connected arm/leg surfaces blend weights across elbows and knees; upper/lower arm frames share a bend plane to avoid axial twisting. The jersey is remeshed into a continuous surface with shoulder weights. Connected sports shorts blend pelvis and thigh weights so their longer cuffs follow lunges. Segment bind bones point downwards, with attachment geometry placed into that bind pose during generation. Each frame, bounded procedural limb poses retarget those bones in world space. The authored clips provide subtle torso/head accents; locomotion and ball-height corrections remain procedural. This keeps the racket attached to its hand and the contact point aligned to the simulation.
+Shots are planned, not simulated from racket contact. `core/flight.js` finds a launch that is legal and lands where the shot should, given where the ball is, then the ball flies under gravity and drag and bounces off whatever it meets. `SquashGame.grade` turns timing and stretch into quality, and quality into error.
 
-The eleven clips are Ready, Split, Move, Recover, Forehand, Backhand, Lunge, Volley, Serve, Win, and Lose. Runtime chooses them from simulation phase, stroke type, height, movement, and winner. The loader validates required bones before hiding the procedural fallback. Tests verify exported skin, racket, clips, and a 5 MB asset budget. Match loader code to the pinned Three.js 0.180.0 version.
+A swipe is only a request. The swing fires at the best moment the ball offers, and how close the request came to it decides the quality. `core/swipe.js` turns a path, a stick flick or a chord of keys into the same `{ angle, power, scoop, length }`.
 
-To inspect poses, run the dev server, then `node scripts/asset-check.mjs`. It writes ignored images under `artifacts/` for forehand, backhand, low contact, volley, and follow-through. `node scripts/visual-check.mjs` captures menu/court layouts and a browser timing report. Do not treat SwiftShader timings as real-device performance.
+**Dives** cost one of the two focus dots (`DIVE_COST`). Focus comes from perfect shots in a row, from holding the T, and from winners. Rivals pay the same price.
 
-## Tests and tooling
+**Lets** follow one rule: if a player was blocked and that cost them the ball, the point is replayed, or awarded if the block stopped a winning swing. Nothing is called when it made no difference. The `lets` option is `auto`, `ask` or `off`.
 
-Run `npm ci`, `npx playwright install chromium`, and `npm run validate`. Formatting uses Prettier; lint uses ESLint recommended correctness rules. Generated files and vendored libraries are excluded. A minimatch override selects the patched dependency; reconsider it when ESLint adopts a patched version directly. The lockfile records exact installed versions.
+### Rivals (`core/ai.js`, `core/rivals.js`)
 
-Tests cover scoring, trajectories, complete matches, manual penalties, reachable contact, limb bounds, tutorial ordering, buffer reuse, and export contracts. Chromium runs desktop, portrait, and landscape scenarios, including actual two-touch input, resize/cancellation, advanced-shot visibility, and failed asset downloads. Browser workers run serially to limit software-renderer contention.
+`attributes(skill)` maps one number to speed, reach, reaction, accuracy, timing and touch, and each rival bends those to suit their character. `recoverySpot` decides where they wait, and follows averages taken from real matches: deeper behind a player digging in the back corner, further up when the ball is short.
 
-## Manual acceptance
+### Motion (`view/pose.js`)
 
-Version 3.1 adds `controls.js` for persistent action bindings and owner-tracked charging, and `strike.js` for bounded power/depth effects. Keyboard shortcuts charge on keydown and release on keyup. Touch owns a captured pointer; cancellation, pause, blur, and resize discard charge without shooting. Swing assist continues automatic returns when no charge is held. During an explicit charge, it waits for release. Quick taps are soft shots; charge caps after 900 ms. Incoming ball pace adds modest carry, and queued/low late contact reduces accuracy. Placement remains physically planned and arcade-friendly, rather than a full racket/ball collision model.
+There are no recorded animations. Hips, chest and head ride critically damped springs; feet are planted in the world and step when the hips leave them behind; the swing is one smooth curve through seven moments, with contact pinned to the strings. `npm run motion` measures it.
 
-WASD movement, arrow aiming, Space swing and Z/C/E/Q/B shot shortcuts are the defaults. The clubhouse editor swaps occupied key assignments and saves them locally; arrow movement is optional. Escape remains reserved for pause/dialog dismissal. Desktop shows every shot, with More shots restricted to compact screens. Controls and help should always describe the saved bindings.
+### Bodies
 
-Court audio uses original short synthesized transients, not recorded samples: distinct surface envelopes, four cached variants, speed-sensitive volume, stereo position and two short reflections. Browser tests can verify playback without errors; listening on speakers/headphones remains a manual quality check.
+`public/models/athletes.bin` holds 29 people built from the MakeHuman base mesh, which is in the public domain. To rebuild them, clone https://github.com/makehumancommunity/makehuman, then:
 
-The 4K browser check verifies visible controls, bounded render-buffer pixel count and serving. AirPlay/Google screen mirroring is an operating-system feature, and no real TV/casting hardware has been verified. The game remains single-player. Two-phone input, shared rooms, online synchronization and a TV receiver/controller mode are future features, not provided by mirroring.
+```sh
+export MAKEHUMAN=/path/to/makehuman
+python3 scripts/athletes/folds.py /tmp/folds.npz
+python3 scripts/athletes/build.py --folds /tmp/folds.npz
+python3 scripts/athletes/crowd.py
+```
 
-Version 3.1 also adds `display.js` for optional fullscreen/orientation capabilities, `feedback.js` for contact messages, `tactics.js` for opponent profiles, and `practice.js` for browser-independent challenge scoring. Deep targets count actual first floor bounces after non-serve returns; recovery counts once per return, and rally faults reset the streak. Practice bests are stored locally and separated by swing-assist setting. The recovery drill has a touch Recover T button; keyboard players can hold R.
+Hair, brows and beards are grown at run time in `view/hair.js`. Courts, crowds, textures, music and every sound are generated in code.
 
-Landscape is requested only by a user gesture. Unsupported/denied fullscreen or rotation APIs produce instructions and leave portrait play usable. Orientation support must still be checked on physical Android/iOS browsers. Do not simulate screen rotation with a CSS transform, since that would distort input coordinates and safe areas.
+## Tests
 
-On a physical phone, play a complete match in both orientations, try two-thumb movement/swing, handedness, advanced shots, audio, pause/resume, and the tutorial. Confirm safe-area spacing and ball readability. On representative desktop/mobile hardware, record browser, GPU/device, preset, and median/p95 frame time. Targets are 60 FPS desktop and at least 30 FPS mobile on Low; these targets are not yet hardware-verified.
+`npm test` covers scoring, serves, shot legality from every part of the court, timing, dives, lets, tiredness, whole matches against all twenty-one rivals, saving and repair, the daily balls, and the motion limits.
 
-## Release and rollback
+`npm run test:browser` builds a copy that exposes the running app and drives it in Chromium at desktop, phone and sideways-phone sizes: every screen fits, a real swipe serves and plays the shot it draws, pausing holds the ball, a match reaches its result and is remembered, two thumbs play two players, and a failed download explains itself.
 
-Run validation and inspect the diff. Commit only when the user asks, using the configured human identity, then show the commit summary. Wait for the user's publication decision before pushing or deploying; verify GitHub Actions after an approved push. Never add ChatGPT author, committer, contributor, or co-author attribution to a commit. Preserve third-party license notices. Keep commercial research in ignored `artifacts/` and out of Git.
+Tests render in software. Their speed says nothing about a real graphics card.
 
-The main game is the invitation-only ChatGPT Site. Open its existing source checkout using the Sites workflow, copy the verified source, build, package, and deploy while retaining its project ID and audience. GitHub Pages is a separate manual opt-in deployment. Keep the previous saved Site version ID for rollback; redeploy that saved version if a production regression appears.
+## Still to check by hand
+
+- A full match on a real iPhone and a real Android phone, both ways up, with sound.
+- Two real gamepads, including rumble.
+- Frame rate on an ordinary laptop with integrated graphics. The picture lowers its own resolution, then its quality, when frames run long.
+
+## Release
+
+Run `npm run validate` and read the diff. Commit only when the owner asks, under the configured human identity, show the summary, and wait for a decision before pushing or deploying. Never add ChatGPT as author, committer, contributor or co-author. Keep commercial research in the ignored `artifacts/` folder.
+
+The invitation-only ChatGPT Site is separate: open its own source checkout, copy the verified build, and keep its project ID and audience. GitHub Pages is a manual opt-in.

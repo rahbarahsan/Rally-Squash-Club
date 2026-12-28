@@ -3,26 +3,40 @@ import globals from 'globals';
 export default [
   {
     ignores: [
-      'dist/**',
-      '**/vendor/**',
+      'dist*/**',
       'node_modules/**',
       'test-results/**',
+      'playwright-report/**',
       '.site-release/**',
       'artifacts/**',
+      'release/**',
     ],
   },
   js.configs.recommended,
   {
-    files: [
-      'src/**/*.js',
-      'tests/browser/**/*.js',
-      'scripts/visual-check.mjs',
-      'scripts/asset-check.mjs',
-    ],
-    languageOptions: { globals: globals.browser },
+    // The simulation must run without a browser, so it gets no browser globals.
+    files: ['src/core/**/*.js'],
+    languageOptions: { globals: {} },
   },
   {
-    files: ['scripts/**/*.mjs', 'tests/**/*.mjs', '*.js'],
+    files: ['src/app/**/*.js', 'src/view/**/*.js', 'tests/browser/**/*.js'],
+    languageOptions: {
+      globals: {
+        ...globals.browser,
+        __LINK__: 'readonly',
+        __TEST__: 'readonly',
+        __VERSION__: 'readonly',
+      },
+    },
+  },
+  {
+    files: [
+      'scripts/**/*.mjs',
+      'tools/**/*.mjs',
+      'tests/**/*.mjs',
+      'desktop/**/*.{js,cjs,mjs}',
+      '*.js',
+    ],
     languageOptions: { globals: globals.node },
   },
   {

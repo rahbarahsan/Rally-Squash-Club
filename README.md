@@ -1,82 +1,49 @@
-# RALLY — Squash Club / Courtside Edition
+# Rally Squash Club
 
-An original browser squash game with a procedural 3D glass court, articulated athletes, a ballistic shot planner and a tactical AI opponent. No original arcade game assets or ROMs are included.
-
-## Play online
-
-[![Play RALLY](https://img.shields.io/badge/Play_RALLY-Open_game-9acd32?style=for-the-badge)](https://rally-squash-rahbar.rahbar916.chatgpt.site)
-[![Request access](https://img.shields.io/badge/Request_access-Email_Rahbar-2563eb?style=for-the-badge)](<mailto:rahbar916@gmail.com?subject=RALLY%20Squash%20Club%20access%20request&body=Hi%20Rahbar%2C%0D%0A%0D%0AI'd%20like%20access%20to%20RALLY%20-%20Squash%20Club.%0D%0A%0D%0AMy%20ChatGPT%20account%20email%3A%20%0D%0AName%20(optional)%3A%20%0D%0A%0D%0AGame%3A%20https%3A%2F%2Frally-squash-rahbar.rahbar916.chatgpt.site%0D%0A%0D%0AThank%20you!>)
-
-**[Open RALLY — Squash Club](https://rally-squash-rahbar.rahbar916.chatgpt.site)** in your browser. No download or local setup is needed.
-
-The hosted game is invitation-only. If you already have access, sign in with the ChatGPT account whose email address was invited.
-
-**Need access?** Click **Request access** to open a prefilled email to Rahbar. Include the email address you use to sign in to ChatGPT, then send the request. Rahbar reviews requests individually and may invite you to play. Sending a request does not automatically grant access.
-
-If the button does not open an email app, email **rahbar916@gmail.com** with the subject **RALLY Squash Club access request** and your ChatGPT account email. Once invited, return to **Play RALLY** and sign in with that account.
+Squash you play with a swipe. Draw the shot and your player hits it: up for a drive, up and across to change sides, down for a drop, a scoop for a lob, sideways for a boast. Climb a ladder of twenty-one rivals through seven clubs, from a cellar with a rubber plant to the World Final.
 
 ## How to play
 
-Click the court, or a corner on the placement pad, to choose the first floor bounce. A white dashed trajectory previews the shot; a lime reticle marks its destination. Deep targets produce length; short targets produce drops.
+| Shot       | Touch or mouse                | Keyboard      | Gamepad (right stick) |
+| ---------- | ----------------------------- | ------------- | --------------------- |
+| Drive      | Swipe up                      | `↑`           | Flick up              |
+| Crosscourt | Swipe up and across           | `↑` + `←`/`→` | Flick up and across   |
+| Lob        | Scoop: down, then up          | `Shift` + `↑` | Down, then up         |
+| Drop       | Swipe down                    | `↓`           | Flick down            |
+| Kill       | Chop down hard                | `Shift` + `↓` | Snap down             |
+| Boast      | Swipe into the near side wall | `←` or `→`    | Flick sideways        |
 
-- **Hold and release Space**: charge and swing the selected shot. More power sends the ball deeper; incoming pace and contact timing also affect placement.
-- **Hold and release Z / C / E / Q / B**: select and charge straight length / crosscourt / drop / lob / boast.
-- **1 / 2 / 3**: left placement / natural shot placement / right placement.
-- **WASD**: move manually. **Hold R** to recover to the T. **Arrow keys** aim the landing target by default.
-- **V**: courtside or tactical camera. **Esc / P**: pause.
-- Touch screens have Serve/Swing, shot buttons, tap-to-place aiming, and an optional movement joystick.
+Swipe as the ring closes on the ball. The closer you are to the moment, the harder and straighter the shot. Your feet find the ball by themselves unless you ask to steer.
 
-Use **Customize keyboard** in the clubhouse to change action keys, restore defaults, or use arrow keys for movement. Assigning an occupied key swaps the two actions. Shot buttons select without swinging; hold and release Serve/Swing for power. Swing assist waits while you charge, and otherwise helps with automatic returns.
+- **Two yellow dots.** Perfect shots in a row, and time spent on the T, fill them. One dot buys a dive at a ball that is otherwise lost. Both buy focus, which slows time.
+- **Lets and strokes.** The referee steps in only when being blocked costs you the ball. You can ask for them yourself, or switch them off, in Settings.
+- **Ladder, quick match, training, Daily Ten.** The Daily Ten gives everybody the same ten balls each day.
+- **Two players** share one screen: a thumb each on a phone or tablet, or gamepads, mouse and keys on a computer.
 
-Swing assist and assisted footwork are enabled by default. Footwork positions the body beside the ball, then recovers toward the T. Manual input always overrides assistance; either assist can be disabled in the clubhouse. Orange marks the live ball, its trail and the predicted incoming bounce. The outlined ball maintains a minimum visible screen size even at the front wall.
+Every control, camera and rule of comfort is in Settings: footwork, swipe length, left hand, larger text, ball colour, game speed, camera shake, replays, slow motion, dives and lets.
 
-Quick match uses rally scoring, first to 11 and win by two. Solo practice counts returns and resets. Best rally is stored locally in the browser. Rookie play is slower and the AI reacts later; higher levels improve speed, reaction and volley decisions. AI timing has finite precision, especially on stretched returns.
+## Run it
 
-## What changed in version 3.1
+Node.js 24 is needed.
 
-- Hold/release power controls, persistent key remapping, and optional arrow aiming.
-- Distinct court impacts with reflections and more varied AI shots by level and playing style.
-- Landscape control, compact overlays, every shot visible on larger screens, and bounded 4K rendering.
-- Refined athlete proportions, connected limbs and clothing, and longer sports shorts that follow lunges.
-- Deep-target, rally, and recovery challenges with local bests.
+```sh
+npm ci
+npm run build
+npm run dev        # http://127.0.0.1:8000
+```
 
-## Version 3 foundations
+The built game in `dist/` is static. It has no server, no accounts, no adverts and no network calls after loading; progress is kept in the browser. It needs WebGL 2.
 
-- Assisted mobile controls with separate shot selection and swing, optional joystick movement, left-handed placement, and advanced shots.
-- An interactive first-rally guide that advances when you perform each task.
-- An original Blender athlete and racket with authored animation accents, bounded contact poses, and planted stance feet.
-- Manual stretched returns lose some placement precision; assisted shots remain forgiving.
-- Distinct court impacts, footsteps, shoe squeaks, persistent mute, and Low/Medium/High graphics presets.
-- Source/build separation, reproducible asset scripts, lint and formatting checks, and browser regression tests.
+| Command                | What it makes                                            |
+| ---------------------- | -------------------------------------------------------- |
+| `npm run build`        | The full game in `dist/`                                 |
+| `npm run build:single` | The whole game as one HTML file in `dist-single/`        |
+| `npm run validate`     | Lint, formatting, simulation tests, build, browser tests |
 
-## Run locally
+See [CONTRIBUTING.md](CONTRIBUTING.md) and the [development guide](docs/development.md) for how it is put together, and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the work of others that it builds on.
 
-Use Node.js 24. Run `npm ci`, `npm run build`, then `npm run dev` and open `http://127.0.0.1:8000`. WebGL 2 is required. The built game is static and has no backend, API key, or runtime CDN dependency. See [CONTRIBUTING.md](CONTRIBUTING.md) for development commands and [the development guide](docs/development.md) for architecture, Blender exports, and release checks.
+## The hosted copy
 
-On mobile, tap the court to aim, select a shot, and hold/release **Serve/Swing**. Automatic footwork is the default; **Controls & graphics** offers manual movement, left-handed controls, and quality presets. **More shots** reveals Lob and Boast on compact screens. Larger screens show all five shots directly. Landscape requests rotation where the browser supports it and provides manual-rotation guidance otherwise.
+The version hosted at [rally-squash-rahbar.rahbar916.chatgpt.site](https://rally-squash-rahbar.rahbar916.chatgpt.site) is invitation-only and is updated separately from this repository. To ask for access, email **rahbar916@gmail.com** with the address you use to sign in to ChatGPT.
 
-## GitHub and hosting
-
-The play link above opens the game hosted on ChatGPT Sites. Its invitation-only access applies to that hosted Site; the source in this repository can also be run locally.
-
-To approve a request, the owner opens the Site in ChatGPT Sites, selects **Share**, keeps access set to **Only those invited**, and invites the requested email address as a **Viewer**. Requests arrive by email; replying to an email alone does not grant access. See the [official Sites sharing instructions](https://learn.chatgpt.com/docs/sites/publishing-and-sharing).
-
-The included [GitHub Actions workflow](.github/workflows/pages.yml) runs lint, formatting checks, syntax checks, simulation tests, a production build, and browser smoke tests on pushes to `main` and pull requests. It does not deploy the game on push.
-
-GitHub Pages publishing is optional: first enable **Settings → Pages → Source → GitHub Actions**, then manually run **Check game and optionally publish Pages** from the **Actions** tab on `main` with **publish_pages** checked. This publishes `dist/` as a separate copy that does not inherit ChatGPT Sites access restrictions. Leave it unchecked to run checks only.
-
-## Structure
-
-- `src/`: simulation, rendering, player animation, input/UI, audio, and vendored Three.js modules.
-- `public/`: clubhouse HTML, styles, and exported GLB assets.
-- `assets/blender/`: editable athlete source; regenerate with `scripts/create-athlete.py` in Blender.
-- `dist/`: generated static deployment output.
-- `tests/`: simulation, contact, asset, tutorial, and browser checks, including 135 shot situations and complete match progression.
-
-Run `npm test` and `npm run check` with Node.js. Three.js 0.180.0 is vendored under its MIT license in `src/vendor/`. This export runs independently of the original hosted Site.
-
-## Validation and scope
-
-Simulation regression tests and Chromium tests cover desktop, portrait, and landscape layouts, including two simultaneous touches, interrupted movement, and asset failures. Browser screenshots verify the exported athlete and contact poses. Physical-phone testing and hardware frame-rate targets have not been verified; headless software rendering is not representative of phone performance. See the development guide for the acceptance checklist.
-
-This is a single-player arcade squash game. Serves use simplified service-box handling; player interference, let/stroke adjudication, online multiplayer and motion-captured animation are not implemented.
+The [GitHub Actions workflow](.github/workflows/pages.yml) checks every push to `main` and every pull request. It does not publish anything. Publishing a copy to GitHub Pages is a manual step: enable **Settings → Pages → Source → GitHub Actions**, then run the workflow from the **Actions** tab on `main` with **publish_pages** ticked. That copy is public.
